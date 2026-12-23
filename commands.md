@@ -14,7 +14,7 @@
 | I want to... | Type this |
 |---|---|
 | see what to do next | `/initialize-holmes` |
-| add the system diagram from diagram-mcp | `/initialize-holmes diagram DIAGRAM-NAME` |
+| add the system diagram from traceit | `/initialize-holmes diagram DIAGRAM-NAME` |
 | find useful Confluence pages | `/initialize-holmes confluence` |
 | write a draft from the Confluence pages of a service | `/initialize-holmes confluence SERVICE-NAME` |
 | document a new service | `/initialize-holmes service SERVICE-NAME` |
@@ -24,7 +24,7 @@
 | see this list | `/initialize-holmes help` |
 
 Replace the words in CAPITAL LETTERS:
-- `DIAGRAM-NAME`: the exact name in diagram-mcp, with the same capital letters and spaces. Needed only the first time
+- `DIAGRAM-NAME`: the exact name in traceit, with the same capital letters and spaces. Needed only the first time
 - `SERVICE-NAME`: the deployment name in OpenShift, for example `orders`
 
 ## The usual order

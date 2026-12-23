@@ -9,7 +9,7 @@ An MCP is a connection that lets Claude or OpenCode read from another system. Ea
 | MCP | Used for | Required? | Type | Address or command | Where to get a token |
 |---|---|---|---|---|---|
 | `gitlab` | reading the code | yes | FILL-IN: web address or local | FILL-IN | FILL-IN |
-| `diagram-mcp` | the system diagram | no | FILL-IN: web address or local | FILL-IN | FILL-IN |
+| `traceit` | the system diagram | no | FILL-IN: web address or local | FILL-IN | FILL-IN |
 | `atlassian` | Confluence pages | no | FILL-IN: web address or local | FILL-IN | FILL-IN |
 
 **Never write a real token in this guide.** Each person uses their own, with read-only access.
@@ -53,7 +53,7 @@ opencode mcp add MCP-NAME --global --env 'KEY_NAME={env:TOKEN_NAME}' -- YOUR-COM
 ```
 
 Replace the words in CAPITAL LETTERS:
-- `MCP-NAME`: `gitlab`, `diagram-mcp` or `atlassian`
+- `MCP-NAME`: `gitlab`, `traceit` or `atlassian`
 - `MCP-ADDRESS` or `YOUR-COMMAND`: from the table above
 - `TOKEN_NAME`: the name you chose in part 1
 - `KEY_NAME`: the name the MCP itself expects for its token. FILL-IN for each local MCP
@@ -82,7 +82,7 @@ opencode mcp list
 
 Run the one for your tool. Every MCP you added should appear as connected.
 
-In OpenCode, the names must be exactly `gitlab`, `diagram-mcp` and `atlassian`, because the permission rules in this folder use them.
+In OpenCode, the names must be exactly `gitlab`, `traceit` and `atlassian`, because the permission rules in this folder use them.
 
 ---
 
@@ -110,13 +110,13 @@ Both write the same files, so you can switch between them. Don't run both on thi
 | `/initialize-holmes service SERVICE-NAME` | documents a new service |
 | `/initialize-holmes update SERVICE-NAME` | updates a service after code changes or new team answers |
 | `/initialize-holmes map` | builds the map of all services |
-| `/initialize-holmes diagram DIAGRAM-NAME` | gets the system diagram from diagram-mcp and adds it |
+| `/initialize-holmes diagram DIAGRAM-NAME` | gets the system diagram from traceit and adds it |
 | `/initialize-holmes confluence` | finds the useful Confluence pages |
 | `/initialize-holmes confluence SERVICE-NAME` | writes a draft from the pages of one service |
 | `/initialize-holmes status` | only shows what is done and what is missing |
 | `/initialize-holmes help` | shows the list of commands |
 
-Replace `SERVICE-NAME` with the service's deployment name in OpenShift, for example `/initialize-holmes service orders`, and `DIAGRAM-NAME` with the exact name in diagram-mcp. **Type `/clear` before each new `/initialize-holmes` command,** so services don't get mixed up.
+Replace `SERVICE-NAME` with the service's deployment name in OpenShift, for example `/initialize-holmes service orders`, and `DIAGRAM-NAME` with the exact name in traceit. **Type `/clear` before each new `/initialize-holmes` command,** so services don't get mixed up.
 
 | Step | What you do | How often |
 |---|---|---|
@@ -138,9 +138,9 @@ Short on time? Do steps 1, 2, 5 and 6 with one service, then 9 and 10. That alre
 
 ## Step 1: Prepare the folder
 
-**You need:** Claude Code or OpenCode (version 2), the GitLab MCP connected (and `diagram-mcp` and Atlassian, if you have them), and permission to read the GitLab projects.
+**You need:** Claude Code or OpenCode (version 2), the GitLab MCP connected (and `traceit` and Atlassian, if you have them), and permission to read the GitLab projects.
 
-Download this repo as a ZIP and unpack it. You get this folder:
+Download the ZIP file and unpack it. If the folder is called `holmes-docs-main`, rename it to `holmes-docs`. You get this:
 
 ```text
 holmes-docs/
@@ -170,14 +170,14 @@ Claude also creates `holmes-settings.md` here, with the answers it saved, and `c
    ```
 
 2. If Claude asks whether you trust this folder, say yes.
-3. Type `/mcp`. GitLab, `diagram-mcp` and Atlassian should appear as connected. Only GitLab is required: without `diagram-mcp` skip step 3, and without Atlassian skip step 4.
+3. Type `/mcp`. GitLab, `traceit` and Atlassian should appear as connected. Only GitLab is required: without `traceit` skip step 3, and without Atlassian skip step 4.
 4. Type `/initialize-holmes status`. You should see that nothing is documented yet.
 
 **Claude asks before it uses a tool.** Approve tools that read (`get`, `list`, `search`, `export`). Refuse tools that `create`, `update` or `delete`. In OpenCode, the rules allow most tools that read and block most tools that change something. For anything else it asks, so read before you approve. A GitLab token with read-only access is the safest.
 
 ## Step 3 (optional): Add the system diagram
 
-Our system diagram is in diagram-mcp. It has the services, their relationships and links to OpenShift, Kibana and Grafana. Holmes can't use the diagram itself, so Claude gets it from diagram-mcp as JSON and turns it into a short file.
+Our system diagram is in traceit. It has the services, their relationships and links to OpenShift, Kibana and Grafana. Holmes can't use the diagram itself, so Claude gets it from traceit as JSON and turns it into a short file.
 
 **What each source gives:**
 
@@ -186,7 +186,7 @@ Our system diagram is in diagram-mcp. It has the services, their relationships a
 | which services exist and how they are related | Kafka topics, producers, consumers and consumer groups |
 | links to OpenShift, Kibana and Grafana | addresses, settings, error messages, and what happens in a failure |
 
-1. Copy the exact name of the diagram from diagram-mcp, with the same capital letters and spaces.
+1. Copy the exact name of the diagram from traceit, with the same capital letters and spaces.
 2. Type the command with that name:
 
    ```text
@@ -196,9 +196,9 @@ Our system diagram is in diagram-mcp. It has the services, their relationships a
    Without a name, Claude asks for it. It remembers the name for next time, saves the original as `system-diagram.json` and creates `team-knowledge/system-diagram.md`.
 3. Check `system-diagram.md`. Diagrams are often out of date, so remove services that no longer exist and open a few links.
 
-From now on, Claude uses this file in every run. When the diagram changes in diagram-mcp, run `/initialize-holmes diagram` again. Claude shows you the differences before it changes your file, so your corrections are not lost.
+From now on, Claude uses this file in every run. When the diagram changes in traceit, run `/initialize-holmes diagram` again. Claude shows you the differences before it changes your file, so your corrections are not lost.
 
-- **diagram-mcp isn't available?** Export the diagram as JSON, copy it into the folder, and type `/initialize-holmes diagram FILE-NAME.json`.
+- **traceit isn't available?** Export the diagram as JSON, copy it into the folder, and type `/initialize-holmes diagram FILE-NAME.json`.
 - **Already documented some services?** Run `/initialize-holmes update SERVICE-NAME` for each one, then `/initialize-holmes map`.
 - **Service names must match.** Use the name from the Services table in the commands, or Claude may not find its links.
 - **Links don't give Holmes access.** Holmes can show them to people and use the index, namespace or dashboard name in them. To read logs or metrics, it needs its own connection to Elastic and Grafana.
@@ -278,7 +278,7 @@ Some things are not in the code: past incidents, who to call, what looks bad but
 2. Write the answers here:
    - About the whole system: `team-knowledge/system.md`
    - About one service: `team-knowledge/SERVICE-NAME.md`
-3. Fill in `log-fields.md` and paste it into `team-knowledge/system.md`. This is where you explain fields such as `component`.
+3. Fill in `log-fields.md` and paste it into `team-knowledge/system.md`. This is where you explain fields such as `ComponentName`.
 4. For each affected service that is already documented, run:
 
 ```text
@@ -385,15 +385,15 @@ After every incident, ask: "What would have helped Holmes find this faster?" Tho
 |---|---|
 | GitLab is missing in `/mcp` | It was probably set up for another folder only. Add it again for all folders (user scope), or start Claude where it was set up |
 | GitLab is there, but not connected | Check that the token has not expired and that GitLab is reachable from your computer |
-| `diagram-mcp` is missing or not connected in `/mcp` | Same as for GitLab: check where it was set up and that you have access. Or use an exported JSON file (step 3) |
-| Claude can't find the diagram in diagram-mcp | The name must be exactly the same. Copy it from diagram-mcp instead of typing it |
+| `traceit` is missing or not connected in `/mcp` | Same as for GitLab: check where it was set up and that you have access. Or use an exported JSON file (step 3) |
+| Claude can't find the diagram in traceit | The name must be exactly the same. Copy it from traceit instead of typing it |
 | Claude uses the wrong diagram | Run `/initialize-holmes diagram DIAGRAM-NAME` with the right name |
 | Atlassian is missing or not connected in `/mcp` | Check where it was set up and that you can open Confluence. You can also skip step 4 |
 | Claude misses a Confluence page you know | Run `/initialize-holmes confluence` again and give Claude the link, or the name the page uses for the service |
 | "Project not found" | Check the project path, and that your token can read that project |
 | `/initialize-holmes` doesn't exist | Start Claude from the `holmes-docs` folder. If it is still missing, check that the hidden file `.claude/skills/initialize-holmes/SKILL.md` was copied too |
 | `/initialize-holmes` uses a wrong project or branch | Correct it in `holmes-settings.md` |
-| OpenCode asks about, or blocks, a tool that only reads | Check that the MCPs are named `gitlab`, `diagram-mcp` and `atlassian`. Otherwise add the tool's name to the "only read" rules in `.opencode/opencode.jsonc` |
+| OpenCode asks about, or blocks, a tool that only reads | Check that the MCPs are named `gitlab`, `traceit` and `atlassian`. Otherwise add the tool's name to the "only read" rules in `.opencode/opencode.jsonc` |
 | OpenCode writes no files | Switch from `plan` to `build` |
 | Claude stopped in the middle | Write "continue". If that doesn't help, type `/clear` and run the command again |
 | Reading through GitLab is very slow | Clone the project, and write that folder's path instead of the GitLab project in `holmes-settings.md` |
@@ -406,7 +406,7 @@ After every incident, ask: "What would have helped Holmes find this faster?" Tho
 
 ## Safety rules
 
-1. Claude only reads from GitLab, diagram-mcp and Confluence. Refuse any tool that changes something.
+1. Claude only reads from GitLab, traceit and Confluence. Refuse any tool that changes something.
 2. No passwords, tokens, keys or customer data in any file here. Holmes sends this text to an AI model.
 3. A person reviews every skill before Holmes uses it.
 4. Holmes gives advice. People decide and make the changes.
