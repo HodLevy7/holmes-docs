@@ -1,0 +1,56 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Permissions for the Holmes documentation folder.
+  // The connections must be named exactly: gitlab, diagram-mcp, atlassian.
+  "permissions": [
+    // Every tool of a connected system (MCP) asks first, unless a rule below says otherwise
+    { "action": "*_*", "resource": "*", "effect": "ask" },
+
+    // Tools that only read are allowed
+    { "action": "gitlab_get*", "resource": "*", "effect": "allow" },
+    { "action": "gitlab_list*", "resource": "*", "effect": "allow" },
+    { "action": "gitlab_search*", "resource": "*", "effect": "allow" },
+    { "action": "gitlab_compare*", "resource": "*", "effect": "allow" },
+    { "action": "gitlab_semantic_code_search", "resource": "*", "effect": "allow" },
+    { "action": "diagram-mcp_get*", "resource": "*", "effect": "allow" },
+    { "action": "diagram-mcp_list*", "resource": "*", "effect": "allow" },
+    { "action": "diagram-mcp_search*", "resource": "*", "effect": "allow" },
+    { "action": "diagram-mcp_export*", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_get*", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_list*", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_search*", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_confluence_get*", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_confluence_search*", "resource": "*", "effect": "allow" },
+
+    // Tools that change something are always blocked. Keep these after the rules above: the last match wins
+    { "action": "*_create*", "resource": "*", "effect": "deny" },
+    { "action": "*_update*", "resource": "*", "effect": "deny" },
+    { "action": "*_delete*", "resource": "*", "effect": "deny" },
+    { "action": "*_remove*", "resource": "*", "effect": "deny" },
+    { "action": "*_edit*", "resource": "*", "effect": "deny" },
+    { "action": "*_write*", "resource": "*", "effect": "deny" },
+    { "action": "*_publish*", "resource": "*", "effect": "deny" },
+    { "action": "*_upload*", "resource": "*", "effect": "deny" },
+    { "action": "*_approve*", "resource": "*", "effect": "deny" },
+    { "action": "*_add*", "resource": "*", "effect": "deny" },
+    { "action": "*_push*", "resource": "*", "effect": "deny" },
+    { "action": "*_fork*", "resource": "*", "effect": "deny" },
+    { "action": "*_transition*", "resource": "*", "effect": "deny" },
+    { "action": "gitlab_merge_*", "resource": "*", "effect": "deny" },
+
+    // Only the folders and files of this process can be written without asking
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "edit", "resource": "skills/*", "effect": "allow" },
+    { "action": "edit", "resource": "reports/*", "effect": "allow" },
+    { "action": "edit", "resource": "team-knowledge/*", "effect": "allow" },
+    { "action": "edit", "resource": "confluence-drafts/*", "effect": "allow" },
+    { "action": "edit", "resource": "confluence-pages.md", "effect": "allow" },
+    { "action": "edit", "resource": "holmes-settings.md", "effect": "allow" },
+    { "action": "edit", "resource": "system-diagram*.json", "effect": "allow" },
+
+    // Commands on your computer ask first
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "webfetch", "resource": "*", "effect": "ask" }
+  ]
+}
