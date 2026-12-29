@@ -84,6 +84,82 @@ Run the one for your tool. Every MCP you added should appear as connected.
 
 In OpenCode, the names must be exactly `gitlab`, `traceit` and `atlassian`, because the permission rules in this folder use them.
 
+### 4. Consul (only if your services use it)
+
+Consul needs no MCP and no extra command. When Claude documents a service and finds the field `ConsulAddress` in its `appsettings` files, in any folder of the repo, it runs the script `consul_values.py` by itself. For other services, it skips Consul. It needs Python 3.8 or newer.
+
+If your Consul asks for a token, enter it in the same terminal **before** you start Claude or OpenCode. Use a token that can only read:
+
+```bash
+read -rs CONSUL_HTTP_TOKEN && export CONSUL_HTTP_TOKEN
+```
+
+This lasts until you close the terminal. Never write the token in the chat.
+
+**Does an environment need its own token?** Add its name to the variable, in capital letters and with `_` instead of `-` or `.`: `CONSUL_HTTP_TOKEN_PROD_A` for `prod-a`. The other environments use `CONSUL_HTTP_TOKEN`.
+
+**Don't want to enter it every time?** In Claude, you can save it once in your personal settings. Create the file `.claude/settings.local.json` in the `holmes-docs` folder:
+
+```json
+{
+  "env": {
+    "CONSUL_HTTP_TOKEN": "YOUR-TOKEN"
+  }
+}
+```
+
+Then start Claude again. Before you do this, know that:
+- The token is saved as plain text. Use only a token that can read and has no access to secrets.
+- Use `settings.local.json`, not `settings.json`. `.gitignore` keeps it out of Git, but not out of a ZIP: delete it before you share the folder.
+- It works only inside Claude. For OpenCode, or when you run `consul_values.py` yourself, use the terminal command above.
+
+**Several environments:** a service usually has several `appsettings.ENV.json` files, for example two for production and one for load tests. Each has its own Consul, with different values in the same keys. Claude finds them and shows you a table with the name, type and Consul address of each one. Check it carefully, because your token is sent to these addresses. If only a host is written in `ConsulAddress`, Claude also asks for `http` or `https` and the port. You confirm once. Claude saves the table in `holmes-settings.md` and in each `SKILL.md`, and gives the addresses to the script.
+
+The script reads all environments in one run, and the `SKILL.md` shows their values side by side:
+
+| Setting | Consul key | prod-a | prod-b | load |
+|---|---|---|---|---|
+| `Kafka:TopicName` | `Orders/Kafka#TopicName` | `orders.a` | `orders.b` | `load.orders` |
+
+Above it, a table says how to recognize each environment, so that Holmes uses the right column.
+
+**What the script does:** when a value refers to another `ConsulKey`, it reads that key too, until it reaches the final value. It only reads. It hides values whose name or form looks like a password or token, but it can't recognise every secret, so the token should not have access to secrets.
+
+**The map of keys:** each `skills/SERVICE-NAME/SKILL.md` has a table with the settings, their Consul keys and their values. Claude chooses the keys, and the script fills in the values. When values change in Consul, refresh all the files without Claude:
+
+```bash
+python3 consul_values.py --update "skills/*/SKILL.md"
+```
+
+- `CHANGED`: the old and the new value. The script corrected the table, and also topic names and addresses in the rest of the file.
+- `CHECK`: something a person must look at, such as an old value that may still be in the text. A changed value is shown only once, so handle it right away, or run `/initialize-holmes update SERVICE-NAME`. A key that can't be read is shown every time, until it is fixed.
+
+**Include a key that Claude left out:** when Claude finishes a service, it shows a numbered list of the Consul settings it left out. The same list is in `reports/SERVICE-NAME-report.md`. Answer in the chat before you type `/clear`, with a reason if you know it:
+
+```text
+Include 2 and 5. Number 2 matters because orders above this limit are rejected.
+```
+
+Claude adds them to the `SKILL.md` and remembers them in `team-knowledge/SERVICE-NAME.md`, so they stay after every update. To do it later, write the lines there yourself and run `/initialize-holmes update SERVICE-NAME`:
+
+```markdown
+## Consul keys to include
+- `Orders:MaxAmount`: orders above this limit are rejected
+- `Shared:Flags:Maintenance = Shared/Flags/Maintenance`: when true, no orders are processed
+```
+
+The second line is for a key that is only in Consul and not in `appsettings`: write a name, `=`, and its path in Consul.
+
+Add `--dry-run` to the `--update` command to see the changes without saving. Review the changes before you give them to Holmes. If the script says that `system-map` still mentions an old value, run `/initialize-holmes map`.
+
+To see all the Consul values of a service, run it on a copy of the service's code:
+
+```bash
+python3 consul_values.py --settings PATH/appsettings.json --env NAME CONSUL-ADDRESS PATH/appsettings.ENV.json
+```
+
+Repeat `--env` with its three values for each environment. Write the full address, such as `https://CONSUL-HOST:8501`. Add `--only kafka` to see only the Kafka settings. On Windows, the command may be `python` instead of `python3`.
+
 ---
 
 This guide takes you from an empty folder to Holmes using documentation about our services.
@@ -128,7 +204,7 @@ Replace `SERVICE-NAME` with the service's deployment name in OpenShift, for exam
 | 6 | Check the result | after every run |
 | 7 | Add what the team knows | when you have answers |
 | 8 | Build the map of all services | when the services are documented |
-| 9 | Give the files to Holmes | once |
+| 9 | Copy the files to the Holmes repo | after every new or updated file |
 | 10 | Test Holmes | after step 9 |
 | 11 | Keep the files up to date | when something changes |
 
@@ -149,6 +225,7 @@ holmes-docs/
   holmes-doc-prompt.md     the instructions Claude follows. Do not edit
   team-questions.md        questions for the team
   log-fields.md            template for explaining our log fields
+  consul_values.py         reads values from Consul. Claude runs it
   team-knowledge/          the team's answers. You write here
   skills/                  the files for Holmes. Claude writes here
   reports/                 reports for you to review. Holmes does not read them
@@ -265,8 +342,9 @@ Holmes will trust this file, so a person who knows the service should read it. C
 1. **Safety section.** Is every "do not" correct? This is the most important part, because a mistake here can make an incident worse.
 2. **Interfaces table.** Are all Kafka topics, HTTP calls and databases there, with the names used in production?
 3. **Known failure modes.** Do they match what really happens? Pay attention to the ones marked `(inferred)`: Claude could not prove those.
-4. **No secrets.** There must be no passwords, tokens or keys.
-5. **The report.** Read "Open questions" and "Conflicts".
+4. **Values from Consul**, if the file has this table. Is every environment there, with the right type, address and way to recognize it? Are the important settings there? If one is missing, tell Claude to include it (see "Consul" at the start).
+5. **No secrets.** There must be no passwords, tokens or keys.
+6. **The report.** Read "Open questions" and "Conflicts".
 
 **Found a mistake?** Don't fix only the skill file. Write the correct fact in `team-knowledge/SERVICE-NAME.md` and run `/initialize-holmes update SERVICE-NAME`, so the correction also survives the next update.
 
@@ -305,15 +383,32 @@ You get:
 
 ## Step 9: Give the files to Holmes
 
-In this step, replace the words that start with `YOUR-` with your own values.
+`holmes-docs` is your working folder. Holmes doesn't read it. Holmes reads the `skills` folder of **your Holmes repo**, so you copy the finished files there:
 
-Holmes must be version **0.26.0 or newer**. The simplest way is a Git project that Holmes reads by itself.
+1. Check the new files in `holmes-docs/skills/` (step 6).
+2. Copy the **folders inside** `holmes-docs/skills/` into the `skills` folder of your Holmes repo. Copy the whole folder of each service, not only the file, and `system-map` too if you built it:
 
-**1. Put the `holmes-docs` folder in a new GitLab project, without `system-diagram.json`.** Its links can contain access tokens. The file `.gitignore` in the folder keeps JSON files out when you use `git`, but not when you upload files in the browser. Make changes through merge requests, so someone reviews what Holmes learns.
+   ```text
+   holmes-docs/skills/orders/SKILL.md      →   YOUR-HOLMES-REPO/skills/orders/SKILL.md
+   holmes-docs/skills/system-map/SKILL.md  →   YOUR-HOLMES-REPO/skills/system-map/SKILL.md
+   ```
 
-**2. Create a token that can only read this project,** with permission to read the repository.
+3. In the Holmes repo, commit and push, or open a merge request so someone reviews what Holmes learns.
 
-**3. Save the token as a Secret in OpenShift.** The first command waits for you to paste the token and press Enter. Nothing appears on the screen, and the token is not kept in your command history:
+**Good to know**
+- **Copy again after every update.** Files you change in `holmes-docs` don't reach Holmes until you copy them.
+- **Make changes only in `holmes-docs`,** not in the Holmes repo. Otherwise the next copy overwrites them.
+- **Copy only what is inside `skills`.** The reports, drafts, `team-knowledge` and `system-diagram.json` stay in `holmes-docs`. The diagram's links can contain access tokens.
+- Every skill must be exactly `skills/NAME/SKILL.md`. Holmes ignores any other `.md` file, and also a skill that is one folder deeper, such as `skills/skills/orders/SKILL.md`.
+- Other skills that are already in the Holmes repo can stay there. Only a folder with the same name is replaced.
+
+### Only if Holmes doesn't read your Holmes repo yet
+
+Do this once. Replace the words that start with `YOUR-` with your own values. Holmes must be version **0.26.0 or newer**.
+
+**1. Create a token that can only read the Holmes repo,** with permission to read the repository.
+
+**2. Save the token as a Secret in OpenShift.** The first command waits for you to paste the token and press Enter. Nothing appears on the screen, and the token is not kept in your command history:
 
 ```bash
 read -rs SKILLS_TOKEN
@@ -323,11 +418,11 @@ read -rs SKILLS_TOKEN
 oc create secret generic holmes-skills-git -n YOUR-HOLMES-NAMESPACE --from-literal=token="$SKILLS_TOKEN"
 ```
 
-**4. Add this to the Helm values of Holmes:**
+**3. Add this to the Helm values of Holmes:**
 
 ```yaml
 skillRepos:
-  - url: https://YOUR-GITLAB-ADDRESS/YOUR-GROUP/holmes-docs.git
+  - url: https://YOUR-GITLAB-ADDRESS/YOUR-GROUP/YOUR-HOLMES-REPO.git
     branch: main
     subPath: skills
     tokenSecret:
@@ -337,18 +432,17 @@ skillRepos:
 
 If Holmes was installed as part of Robusta, put this block under `holmes:`.
 
-**5. Update Holmes with `helm upgrade`,** the same way your team normally does. From then on, Holmes picks up changes from GitLab by itself, about every 5 minutes.
+**4. Update Holmes with `helm upgrade`,** the same way your team normally does. From then on, Holmes picks up changes from GitLab by itself, about every 5 minutes.
 
 **Good to know**
 - `subPath: skills` means Holmes reads only the `skills` folder.
 - The address must start with `https://`. SSH addresses don't work.
-- Every skill must be `skills/NAME/SKILL.md`. Holmes ignores any other `.md` file.
 
 **Does Holmes run from the command line instead?** Add this to `~/.holmes/config.yaml`:
 
 ```yaml
 custom_skill_paths:
-  - /YOUR-PATH/holmes-docs/skills
+  - /YOUR-PATH/YOUR-HOLMES-REPO/skills
 ```
 
 ## Step 10: Test Holmes
@@ -371,9 +465,13 @@ Did it miss something? Add that fact to `team-knowledge` and run `/initialize-ho
 | A service's code or settings changed | `/initialize-holmes update SERVICE-NAME` |
 | The team learned something, for example after an incident | write it in `team-knowledge`, then `/initialize-holmes update SERVICE-NAME` |
 | A new service was added | `/initialize-holmes service SERVICE-NAME`, then `/initialize-holmes map` |
+| A value in Consul changed | `python3 consul_values.py --update "skills/*/SKILL.md"`, then handle the lines marked `CHECK` |
+| A service uses a new Consul key | `/initialize-holmes update SERVICE-NAME` |
 | A topic, address or connection changed | `/initialize-holmes update` for the services involved, then `/initialize-holmes map` |
 | The system diagram changed | `/initialize-holmes diagram`, then `/initialize-holmes update` for the services involved, then `/initialize-holmes map` |
-| A service was removed | delete its folder in `skills` and its line in `holmes-settings.md`, then `/initialize-holmes map` |
+| A service was removed | delete its folder in `holmes-docs/skills` and in the Holmes repo, and its line in `holmes-settings.md`, then `/initialize-holmes map` |
+
+**After each of these, check the changed files and copy their folders to the Holmes repo again (step 9).** Otherwise Holmes keeps using the old version.
 
 After every incident, ask: "What would have helped Holmes find this faster?" Those answers are the most valuable ones.
 
@@ -398,15 +496,20 @@ After every incident, ask: "What would have helped Holmes find this faster?" Tho
 | Claude stopped in the middle | Write "continue". If that doesn't help, type `/clear` and run the command again |
 | Reading through GitLab is very slow | Clone the project, and write that folder's path instead of the GitLab project in `holmes-settings.md` |
 | Topic names look like defaults, not production names | The Helm or deployment project is missing in `holmes-settings.md`. Add it, then run `/initialize-holmes update SERVICE-NAME` |
+| Claude skips Consul, but the service uses it | Check that `ConsulAddress` is in one of its `appsettings` files. If the address is set somewhere else, tell Claude the address |
+| Consul: "no permission" or "CONSUL_HTTP_TOKEN is not set" | Close Claude, enter the token (see "Consul" at the start of this guide), and start Claude from the same terminal |
+| Consul: "Cannot reach Consul" | The other environments are still read, and old values are kept. Check the address and that your computer can reach it. For a certificate error, set `SSL_CERT_FILE` to your company's certificate file before you start Claude |
+| Consul: "not found" for a key | The message names the environment. If the key exists in the others, it may really be missing there, so tell the owner of the service |
+| Consul: "is not a full Consul address" | Correct the address in `holmes-settings.md`, and in the `SKILL.md` if it is there. It needs `http://` or `https://`, and usually a port |
 | A skill file has no links | Check that the service is in `team-knowledge/system-diagram.md` under the same name, then run `/initialize-holmes update SERVICE-NAME` |
 | A skill file has a mistake | Correct it in `team-knowledge`, then run `/initialize-holmes update SERVICE-NAME` |
-| Holmes doesn't know a skill | Check the version (0.26.0 or newer), the path `skills/NAME/SKILL.md`, and the Holmes logs for messages about the skill repo |
+| Holmes doesn't know a skill, or uses an old version | Check that you copied its folder to the Holmes repo and that the change was merged. Then check the version (0.26.0 or newer), the path `skills/NAME/SKILL.md`, and the Holmes logs for messages about the skill repo |
 | Holmes can't download from GitLab because of a certificate | Your GitLab probably uses an internal certificate. Ask whoever runs Holmes to add it |
 | Holmes fails with "context length" or "maximum tokens" | Ask whoever runs the model for its context size, and set `OVERRIDE_MAX_CONTENT_SIZE` in Holmes to that number |
 
 ## Safety rules
 
-1. Claude only reads from GitLab, traceit and Confluence. Refuse any tool that changes something.
+1. Claude only reads from GitLab, traceit, Confluence and Consul. Refuse any tool that changes something.
 2. No passwords, tokens, keys or customer data in any file here. Holmes sends this text to an AI model.
 3. A person reviews every skill before Holmes uses it.
 4. Holmes gives advice. People decide and make the changes.

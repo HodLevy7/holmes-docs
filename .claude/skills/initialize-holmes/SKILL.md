@@ -70,6 +70,20 @@ Take each value from the command, then from `holmes-settings.md`, then from the 
 
 Open one file of the project before you start. If that fails, tell the user to check `/mcp` and the project path, and stop.
 
+**Consul.** A service uses Consul when its settings have a field `ConsulAddress`. Its value is the Consul host.
+
+Find every `appsettings*.json` in the whole repo, in any folder, also when you read it through GitLab. Ignore build output (`bin`, `obj`) and test projects. When several folders have these files, use the folder of the project that this service runs (see its Dockerfile, `.csproj` or deployment files). If you cannot tell, ask. Search these files for `ConsulAddress`, ignoring upper and lower case.
+
+- **Not found:** the service does not use Consul. Skip the rest of this part and do not ask about Consul or a token. If the files do contain `ConsulKey`, tell the user in one line, because the address may be set somewhere else, and continue. These settings are open questions in the report. If the user gives you the address, continue as in "Found".
+- **Found:** the real values are in Consul and `consul_values.py` reads them:
+
+1. List the environments. A service usually has several, for example two production environments and one for load or test, each with its own `appsettings.<environment>.json`, its own `ConsulAddress` and its own values in the same keys. Name each one after its file: `appsettings.prod-a.json` is `prod-a`. Decide its type, `production` or `load/test`, from the deployment files and the name. When nothing proves the type, write your guess with a `?` and ask about it in the question below. Leave out settings for a developer's own computer, such as `appsettings.Development.json` unless the deployment files use them. The general file and the others can be in different folders of the repo.
+2. Take the address of each environment from the `ConsulAddress` in its own file, otherwise from the general file. This is your job: the script does not look for it and uses exactly what you give it. Write the full address with `http://` or `https://` and the port, for example `https://CONSUL-HOST:8501`. When a part is missing, or the field is empty or a placeholder such as `#{ConsulAddress}#`, ask instead of guessing. Never use the address of one environment for another.
+   Show all environments in one table, with name, type, address and settings file, and let the user confirm or correct it once, because the script sends the user's Consul token to these addresses. Save the table in the settings and use it for the next services. Ask again only when a service has another environment or address.
+3. The token comes from the environment variable `CONSUL_HTTP_TOKEN`, which the user sets before starting you. An environment with its own token uses `CONSUL_HTTP_TOKEN_<NAME>`, for example `CONSUL_HTTP_TOKEN_PROD_A` for `prod-a`. Never ask for the token in the chat and never print it.
+
+How to run it is in `holmes-doc-prompt.md`, under "Values in Consul". If the Consul of an environment cannot be reached or refuses the token, tell the user what the script said, point to "Consul" in `how-to-run.md`, and ask whether to stop or to continue without the values of that environment.
+
 Then save new answers in `holmes-settings.md`, so they are never asked again. Never save passwords or tokens there. Leave out lines you have no answer for.
 
 ```markdown
@@ -80,6 +94,10 @@ Diagram in traceit: <exact name>
 | Service | GitLab project | Branch |
 |---|---|---|
 | <name> | <group/project> | <branch> |
+
+| Environment | Type | Consul address | Settings file |
+|---|---|---|---|
+| <name> | <production or load/test> | <full address the user confirmed> | <exact file name, and its folder in the repo when it is not next to the general file> |
 ```
 
 Then tell the user in one line what you are starting, for example: "Documenting `orders` from `shop/orders`, branch `main`."
@@ -145,11 +163,18 @@ For a new diagram, convert it like this. For an update, use the same format for 
 >
 > At the end, count the services, relationships and links in the JSON and in your file, and explain any difference.
 
-In every task, only read from GitLab, `traceit` and Confluence. Never create, change or delete anything there.
+In every task, only read from GitLab, `traceit`, Confluence and Consul, and read Consul only with `consul_values.py`. Never create, change or delete anything there.
+
+**Consul keys the user chooses.** The user can ask at any time to include a Consul key that you left out, by its number, its setting or its path. Then:
+1. Add it to `team-knowledge/<service>.md` under the heading `## Consul keys to include`, so every later run includes it too. Create the file or heading if needed and leave the rest of the file as it is. One line per key: `` - `SETTING`: why it matters ``. For a key that is not in the settings files, write `` - `SETTING = PATH/TO/KEY`: why it matters ``. When the user gives only a path, SETTING is the path with `:` instead of `/`. Write the reason only if the user gave one. If it matters for every service, use `team-knowledge/system.md`.
+2. Add its row to "Values from Consul" in the skill, and its reason if there is one, as described under "Values in Consul" in `holmes-doc-prompt.md`. Run `--update` on that skill and show the new rows. Remove the key from the left-out list in the report, and keep the numbers of the others.
+
+When the user wants a key out again, remove its line and its row. A secret can be included too: only its name appears, never its value.
 
 ## 5. Finish
 
 Tell the user:
 1. which files you wrote
 2. what a person must check now. For a service: the Safety section first, then Interfaces, then the open questions in the report. For the diagram: remove what is outdated. If the JSON contains a password or token, also say that `system-diagram.json` still contains it, so it must not be shared or put in GitLab, and that the token should be replaced
-3. the exact next command, for example `/clear` and then `/initialize-holmes service payments`. Always suggest `/clear` first, so services do not get mixed up
+3. after `service` and `update`, if you left out Consul settings: a numbered list of them, each with its value in production (or `(secret)`) and a few words on what it is. For more than 15, group them and point to the report. Ask: "Is any of these important in an incident? Tell me the numbers, and why if you know, before you type `/clear`."
+4. the exact next command, for example `/clear` and then `/initialize-holmes service payments`. Always suggest `/clear` first, so services do not get mixed up

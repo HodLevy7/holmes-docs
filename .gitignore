@@ -1,2 +1,4 @@
 # The system diagram can contain access tokens in its links
 /*.json
+# Personal settings can contain a token
+/.claude/settings.local.json

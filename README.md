@@ -11,6 +11,7 @@ It can use the code in GitLab, the system diagram in traceit, Confluence pages, 
 
 - [commands.md](commands.md): all commands on one page
 - [how-to-run.md](how-to-run.md): the full guide
+- [consul_values.py](consul_values.py): reads the Consul values a service uses, and follows references between keys
 
 **Keep your results private.** The files it creates describe your internal systems, so do not push them to a public repo.
 
