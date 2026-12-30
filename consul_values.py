@@ -154,6 +154,10 @@ def check_host(address):
         stop("Remove the user name and password from the Consul address. Use CONSUL_HTTP_TOKEN")
     if not re.fullmatch(r"https?://[\w.-]+(:\d+)?(/[^\s?#]*)?", address, re.I):
         stop("%s is not a full Consul address. Write it like https://CONSUL-HOST:8501" % address)
+    # document_all.py runs without a person, so it allows only the addresses in holmes-settings.md
+    allowed = os.environ.get("CONSUL_ALLOWED_ADDRESSES", "").split()
+    if allowed and address.rstrip("/") not in [a.rstrip("/") for a in allowed]:
+        stop("%s is not in holmes-settings.md, so it is not used without a person" % address)
     return re.sub(r"/(v1(/kv)?|ui)$", "", address.rstrip("/"))
 
 

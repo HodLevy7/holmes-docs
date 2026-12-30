@@ -18,6 +18,7 @@
 | find useful Confluence pages | `/initialize-holmes confluence` |
 | write a draft from the Confluence pages of a service | `/initialize-holmes confluence SERVICE-NAME` |
 | document a new service | `/initialize-holmes service SERVICE-NAME` |
+| document all remaining services while I'm away | in the terminal: `python3 document_all.py` (step 5 in `how-to-run.md`) |
 | update a service after a change | `/initialize-holmes update SERVICE-NAME` |
 | describe the log index for Holmes | `/initialize-holmes logs` |
 | build the map of all services | `/initialize-holmes map` |

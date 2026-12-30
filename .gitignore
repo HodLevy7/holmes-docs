@@ -2,3 +2,5 @@
 /*.json
 # Personal settings can contain a token
 /.claude/settings.local.json
+# What Claude did in document_all.py, including code it read
+/logs/

@@ -232,6 +232,7 @@ holmes-docs/
   team-questions.md        questions for the team
   log-fields.md            template for explaining our log fields
   consul_values.py         reads values from Consul. Claude runs it
+  document_all.py          documents all remaining services while you are away. You run it
   copy_to_holmes.py        copies the finished files to the Holmes repo. You run it
   team-knowledge/          the team's answers. You write here
   skills/                  the files for Holmes. Claude writes here
@@ -351,6 +352,72 @@ When it finishes, you have two new files:
 What the services share goes in the system file, `skills/system.md`, and the file of the service only refers to it. Something that Claude saw in only one service, but that may be shared, stays there and is listed in the report under "Maybe shared". When another service has it too, Claude moves it to the system file.
 
 Check them (step 6). For the next service, type `/clear` and then `/initialize-holmes service` with its name. Start with the services that matter most in incidents.
+
+### Document all remaining services while you are away
+
+`document_all.py` documents every service that has no file yet, one after the other. Each service gets its own new Claude session, so details of different services don't get mixed up. It works only with Claude, not with OpenCode.
+
+**Before the first time**
+1. Add the relationships (step 3). The script takes the services from there and from `holmes-settings.md`. It skips names in Hebrew.
+2. Document one or two services yourself, as described above. Claude then knows your environments and Consul addresses, and uses only those.
+3. Close other Claude sessions that work in this folder.
+
+**Run it in the terminal, not in Claude**
+
+See which services are left:
+
+```bash
+python3 document_all.py --list
+```
+
+Try it with two services, and check their files:
+
+```bash
+python3 document_all.py --limit 2
+```
+
+Then run all of them:
+
+```bash
+python3 document_all.py
+```
+
+It first tests Claude and GitLab. Wait for "You can leave now". Keep the computer on, connected to power, and awake.
+
+**What happens when...**
+
+| Situation | What the script does |
+|---|---|
+| The service isn't found after 3 searches in GitLab | writes a report that says so, and continues |
+| Several projects could be the right one | takes the best match, and marks the service `CHECK THE PROJECT` |
+| Claude has a question | chooses the best option, and lists it under "Decisions Claude made" |
+| One service takes more than 60 minutes | Claude may not read any more, and gets 10 minutes to save what it has. Change the time with `--minutes 90` |
+| The usage limit of Claude is reached | waits up to 12 hours, and then continues the same session |
+| A session fails | tries once more, and keeps what was saved. Only when a file is broken, it puts the files back |
+| Three services fail in a row | stops, because something general is wrong |
+
+Two things Claude never decides alone: it calls no Consul address that isn't in `holmes-settings.md`, and it writes `not known` when nothing points to an answer.
+
+**When you are back**
+1. Open `reports/all-services.md`. The table shows the result of every service, and below it are all the decisions Claude made.
+2. Start with the services marked `CHECK THE PROJECT`. If the project is wrong, start `claude` and write:
+
+   ```text
+   The right project for SERVICE-NAME is GROUP/PROJECT. Correct it in holmes-settings.md, remove what came from the wrong project from skills/system.md, and delete skills/services/SERVICE-NAME.md and its report.
+   ```
+
+   Then run `python3 document_all.py --only SERVICE-NAME`.
+3. If another decision is wrong, start `claude` and write:
+
+   ```text
+   In reports/SERVICE-NAME-report.md, decision NUMBER is wrong. The right answer is ANSWER. Correct it in all files.
+   ```
+
+4. Check each new file (step 6). "Done" means that Claude finished, not that a person checked it. Copy the files to Holmes only after that.
+5. "Not found" can also mean that your GitLab token has no access. Add the project to `holmes-settings.md`, and run the script with `--only SERVICE-NAME`.
+6. Run `python3 document_all.py` again. It completes what is partly done, and tries again what failed.
+
+To stop it, press Ctrl+C. During the run, Claude can only read from GitLab, and can change only the files in `skills`, `reports` and `holmes-settings.md`. The folder `logs` shows everything it did, including code it read, so don't share it.
 
 ## Step 6: Check the result
 
