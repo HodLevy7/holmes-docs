@@ -14,11 +14,12 @@
 | I want to... | Type this |
 |---|---|
 | see what to do next | `/initialize-holmes` |
-| add the system diagram from traceit | `/initialize-holmes diagram DIAGRAM-NAME` |
+| add the relationships between services from traceit | `/initialize-holmes diagram DIAGRAM-NAME` |
 | find useful Confluence pages | `/initialize-holmes confluence` |
 | write a draft from the Confluence pages of a service | `/initialize-holmes confluence SERVICE-NAME` |
 | document a new service | `/initialize-holmes service SERVICE-NAME` |
 | update a service after a change | `/initialize-holmes update SERVICE-NAME` |
+| describe the log index for Holmes | `/initialize-holmes logs` |
 | build the map of all services | `/initialize-holmes map` |
 | refresh the Consul values, without AI | in the terminal, not in Claude: `python3 consul_values.py --update "skills/*/SKILL.md"` |
 | include a Consul key that was left out | in the chat, after a service is documented: `include 2 and 5` |
@@ -33,9 +34,11 @@ Replace the words in CAPITAL LETTERS:
 1. `diagram`, once
 2. `confluence`, once
 3. for each service: `confluence SERVICE-NAME`, check the draft, then `service SERVICE-NAME`
-4. `map`, when the services are done
-5. copy the folders inside `skills` to the `skills` folder of your Holmes repo (step 9 in `how-to-run.md`)
-6. `update`, whenever something changes, then copy again
+4. `logs`, when the services are done
+5. `map`
+6. fill in the `name` and `description` at the top of `skills/system/SKILL.md`, once. Holmes ignores this file without a description
+7. copy the folders inside `skills` to the `skills` folder of your Holmes repo (step 10 in `how-to-run.md`)
+8. `update`, whenever something changes, then copy again
 
 ## Remember
 - Before each new command, type `/clear` in Claude, or `/new` in OpenCode.

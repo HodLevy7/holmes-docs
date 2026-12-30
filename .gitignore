@@ -1,4 +1,4 @@
-# The system diagram can contain access tokens in its links
+# The system diagram can contain access tokens, and the Elasticsearch files describe your logs
 /*.json
 # Personal settings can contain a token
 /.claude/settings.local.json

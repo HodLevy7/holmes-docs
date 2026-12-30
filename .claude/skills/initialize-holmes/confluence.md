@@ -16,7 +16,7 @@ Most pages are in Hebrew, and service names are usually in English.
 
 ## Part A: Find the pages
 
-**1. List the services** from `team-knowledge/system-diagram.md`, `holmes-settings.md` and `skills/`. If there are none, ask for the names.
+**1. List the services** from the Relationships in `skills/system/SKILL.md`, `holmes-settings.md` and `skills/` (`system` and `system-map` are not services). If there are none, ask for the names.
 
 **2. Ask once, in one question:**
 - Which Confluence spaces belong to this system? If the user does not know, search for a few service names and show the spaces they appear in.

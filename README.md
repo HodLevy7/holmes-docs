@@ -2,7 +2,7 @@
 
 Instructions for an AI assistant (Claude Code or OpenCode) that reads the code of your services and writes short troubleshooting files (skills) for [HolmesGPT](https://github.com/HolmesGPT/holmesgpt).
 
-It can use the code in GitLab, the system diagram in traceit, Confluence pages, and answers from your team.
+It can use the code in GitLab, the relationships in the traceit diagram, the fields of the Elasticsearch log index, Confluence pages, and answers from your team.
 
 ## Start
 1. Download this repo as a ZIP (Code > Download ZIP) and unpack it. Copy the whole folder, because `.claude` and `.opencode` are hidden.

@@ -185,8 +185,9 @@ Both write the same files, so you can switch between them. Don't run both on thi
 | `/initialize-holmes` | shows where you are and suggests the next step |
 | `/initialize-holmes service SERVICE-NAME` | documents a new service |
 | `/initialize-holmes update SERVICE-NAME` | updates a service after code changes or new team answers |
+| `/initialize-holmes logs` | describes the log index, so that Holmes can search it |
 | `/initialize-holmes map` | builds the map of all services |
-| `/initialize-holmes diagram DIAGRAM-NAME` | gets the system diagram from traceit and adds it |
+| `/initialize-holmes diagram DIAGRAM-NAME` | adds the relationships between services from the traceit diagram |
 | `/initialize-holmes confluence` | finds the useful Confluence pages |
 | `/initialize-holmes confluence SERVICE-NAME` | writes a draft from the pages of one service |
 | `/initialize-holmes status` | only shows what is done and what is missing |
@@ -198,15 +199,16 @@ Replace `SERVICE-NAME` with the service's deployment name in OpenShift, for exam
 |---|---|---|
 | 1 | Prepare the folder | once |
 | 2 | Check the connections (see "Before you start") | once |
-| 3 | Optional: add the system diagram | once, and when the diagram changes |
+| 3 | Optional: add the relationships from the system diagram | once, and when the diagram changes |
 | 4 | Optional: use Confluence | once to find the pages, then once per service |
 | 5 | Document a service | once per service |
 | 6 | Check the result | after every run |
 | 7 | Add what the team knows | when you have answers |
-| 8 | Build the map of all services | when the services are documented |
-| 9 | Copy the files to the Holmes repo | after every new or updated file |
-| 10 | Test Holmes | after step 9 |
-| 11 | Keep the files up to date | when something changes |
+| 8 | Describe the logs | once, when the services are documented |
+| 9 | Build the map of all services | when the services are documented |
+| 10 | Copy the files to the Holmes repo | after every new or updated file |
+| 11 | Test Holmes | after step 10 |
+| 12 | Keep the files up to date | when something changes |
 
 Short on time? Do steps 1, 2, 5 and 6 with one service, then 9 and 10. That already shows whether it helps.
 
@@ -227,11 +229,11 @@ holmes-docs/
   log-fields.md            template for explaining our log fields
   consul_values.py         reads values from Consul. Claude runs it
   team-knowledge/          the team's answers. You write here
-  skills/                  the files for Holmes. Claude writes here
+  skills/                  the files for Holmes: one folder per service, `system` and `system-map`. Claude writes here
   reports/                 reports for you to review. Holmes does not read them
   .claude/                 the /initialize-holmes command. Hidden on most computers, so copy the whole folder
   .opencode/               the same command and the permission rules for OpenCode. Also hidden. It uses .claude/ too
-  .gitignore               keeps the diagram JSON out of GitLab. Also hidden
+  .gitignore               keeps the diagram and Elasticsearch JSON files out of GitLab. Also hidden
 ```
 
 Claude also creates `holmes-settings.md` here, with the answers it saved, and `confluence-pages.md` and `confluence-drafts/` in step 4. You can correct it by hand.
@@ -252,16 +254,9 @@ Claude also creates `holmes-settings.md` here, with the answers it saved, and `c
 
 **Claude asks before it uses a tool.** Approve tools that read (`get`, `list`, `search`, `export`). Refuse tools that `create`, `update` or `delete`. In OpenCode, the rules allow most tools that read and block most tools that change something. For anything else it asks, so read before you approve. A GitLab token with read-only access is the safest.
 
-## Step 3 (optional): Add the system diagram
+## Step 3 (optional): Add the relationships from the system diagram
 
-Our system diagram is in traceit. It has the services, their relationships and links to OpenShift, Kibana and Grafana. Holmes can't use the diagram itself, so Claude gets it from traceit as JSON and turns it into a short file.
-
-**What each source gives:**
-
-| From the diagram | From the code, through the GitLab MCP |
-|---|---|
-| which services exist and how they are related | Kafka topics, producers, consumers and consumer groups |
-| links to OpenShift, Kibana and Grafana | addresses, settings, error messages, and what happens in a failure |
+Our system diagram is in traceit. Claude takes only one thing from it: **which service is related to which**. Links and other data in the diagram are ignored. Kafka connections are not in the diagram, so they come from the code.
 
 1. Copy the exact name of the diagram from traceit, with the same capital letters and spaces.
 2. Type the command with that name:
@@ -270,15 +265,33 @@ Our system diagram is in traceit. It has the services, their relationships and l
    /initialize-holmes diagram DIAGRAM-NAME
    ```
 
-   Without a name, Claude asks for it. It remembers the name for next time, saves the original as `system-diagram.json` and creates `team-knowledge/system-diagram.md`.
-3. Check `system-diagram.md`. Diagrams are often out of date, so remove services that no longer exist and open a few links.
+   Without a name, Claude asks for it. It remembers the name for next time and saves the original as `system-diagram.json`.
+3. Check the "Relationships" in `skills/system/SKILL.md`. Diagrams are often out of date, so remove what is no longer true.
 
-From now on, Claude uses this file in every run. When the diagram changes in traceit, run `/initialize-holmes diagram` again. Claude shows you the differences before it changes your file, so your corrections are not lost.
+When the diagram changes in traceit, run `/initialize-holmes diagram` again. Claude shows you the differences before it changes your file, so your corrections are not lost.
 
 - **traceit isn't available?** Export the diagram as JSON, copy it into the folder, and type `/initialize-holmes diagram FILE-NAME.json`.
-- **Already documented some services?** Run `/initialize-holmes update SERVICE-NAME` for each one, then `/initialize-holmes map`.
-- **Service names must match.** Use the name from the Services table in the commands, or Claude may not find its links.
-- **Links don't give Holmes access.** Holmes can show them to people and use the index, namespace or dashboard name in them. To read logs or metrics, it needs its own connection to Elastic and Grafana.
+- **Do you have `team-knowledge/system-diagram.md`?** It is from an older version of this kit. Claude moves its relationships to the system file, and then you can delete it.
+
+### The system file
+
+`skills/system/SKILL.md` is the file for everything that is true for the **whole system**. We call it the system file. Its name must be `SKILL.md`, because Holmes loads no other file name.
+
+| Part of the file | Where it comes from |
+|---|---|
+| name and description | **you write them** (see below) |
+| Environments and Shared facts | Claude adds to them each time it documents a service: shared infrastructure, shared libraries, naming rules |
+| Relationships | the traceit diagram |
+| Logs | first from the code, then checked against Elasticsearch in step 8 |
+
+**Fill in the name and description once.** Claude leaves them empty, because only your team can say what the system is. Open the file and complete the top, for example:
+
+```yaml
+name: SYSTEM-NAME
+description: "General facts about SYSTEM-NAME (WHAT IT DOES): environments, how to search the logs, shared infrastructure and which services are related. Read this first for any problem in SYSTEM-NAME."
+```
+
+**Holmes ignores this file until the description is filled in.** Claude reminds you after every run. Holmes decides by the description whether to read the file, so write in it what the file covers.
 
 ## Step 4 (optional): Use Confluence
 
@@ -328,10 +341,14 @@ The first time, Claude asks for:
 | Branch | the branch that runs in production | `main` |
 | Helm or deployment project | where the real topic names and addresses are usually kept. `none` if there isn't one | `shop/helm-charts` |
 
+If the deployment files don't show which **cluster** an environment runs in, Claude asks for that too.
+
 When it finishes, you have two new files:
 
 - `skills/SERVICE-NAME/SKILL.md`: for Holmes
 - `reports/SERVICE-NAME-report.md`: for you
+
+Claude also adds what is true for more than one service to the system file, `skills/system/SKILL.md`. Something it saw in only one service, but that may be shared, waits in the report under "Maybe shared" until another service has it too.
 
 Check them (step 6). For the next service, type `/clear` and then `/initialize-holmes service` with its name. Start with the services that matter most in incidents.
 
@@ -340,11 +357,13 @@ Check them (step 6). For the next service, type `/clear` and then `/initialize-h
 Holmes will trust this file, so a person who knows the service should read it. Check in this order:
 
 1. **Safety section.** Is every "do not" correct? This is the most important part, because a mistake here can make an incident worse.
-2. **Interfaces table.** Are all Kafka topics, HTTP calls and databases there, with the names used in production?
-3. **Known failure modes.** Do they match what really happens? Pay attention to the ones marked `(inferred)`: Claude could not prove those.
-4. **Values from Consul**, if the file has this table. Is every environment there, with the right type, address and way to recognize it? Are the important settings there? If one is missing, tell Claude to include it (see "Consul" at the start).
-5. **No secrets.** There must be no passwords, tokens or keys.
-6. **The report.** Read "Open questions" and "Conflicts".
+2. **Where it runs.** Are the cluster, namespace and deployment name right for every environment? Holmes looks for the pods there. They come from the Helm and configuration files.
+3. **Interfaces table.** Are all Kafka topics, HTTP calls and databases there, with the names used in production?
+4. **Known failure modes.** Do they match what really happens? Pay attention to the ones marked `(inferred)`: Claude could not prove those.
+5. **Values from Consul**, if the file has this table. Is every environment there, with the right type, address and way to recognize it? Are the important settings there? If one is missing, tell Claude to include it (see "Consul" at the start).
+6. **No secrets and no links.** There must be no passwords, tokens or keys, and no links to web pages, because Holmes can't open them.
+7. **What was added to the system file.** The report lists it.
+8. **The report.** Read "Open questions" and "Conflicts".
 
 **Found a mistake?** Don't fix only the skill file. Write the correct fact in `team-knowledge/SERVICE-NAME.md` and run `/initialize-holmes update SERVICE-NAME`, so the correction also survives the next update.
 
@@ -356,7 +375,7 @@ Some things are not in the code: past incidents, who to call, what looks bad but
 2. Write the answers here:
    - About the whole system: `team-knowledge/system.md`
    - About one service: `team-knowledge/SERVICE-NAME.md`
-3. Fill in `log-fields.md` and paste it into `team-knowledge/system.md`. This is where you explain fields such as `ComponentName`.
+3. If you know what your log fields mean, fill in `log-fields.md` and paste it into `team-knowledge/system.md`. This is where you explain fields such as `ComponentName`. Claude uses it in step 8, and asks there about the fields it does not understand.
 4. For each affected service that is already documented, run:
 
 ```text
@@ -367,7 +386,42 @@ Claude changes only what is affected. If an answer contradicts the code, it tell
 
 Short answers are fine. Never write passwords, tokens or customer data.
 
-## Step 8: Build the map of all services
+## Step 8: Describe the logs
+
+Holmes reads the logs directly from Elasticsearch. To search well, it must know the index, the exact field names, their types and what the values mean. Claude learns the meaning from the code, and the exact names from the index. That is why this step comes **after the services are documented**.
+
+1. Type:
+
+   ```text
+   /initialize-holmes logs
+   ```
+
+2. Claude asks for the name or pattern of the index, for example `app-logs-*`, and for the GitLab project with the Logstash pipeline. Write `none` if there isn't one.
+3. Claude needs the **mapping**: the list of all fields in the index. It contains no log lines. If no Elasticsearch MCP is connected, get it yourself in your own terminal. Each command asks for the password and doesn't show it. First find the newest index:
+
+   ```bash
+   curl -u ELASTIC-USER "https://ELASTIC-ADDRESS:9200/_cat/indices/INDEX-PATTERN?h=index&s=creation.date:desc"
+   ```
+
+   Then save the mapping of the first one in the `holmes-docs` folder:
+
+   ```bash
+   curl -f -u ELASTIC-USER "https://ELASTIC-ADDRESS:9200/INDEX-NAME/_mapping" -o elastic-mapping.json
+   ```
+
+   Do you have several indexes? Save each one as `elastic-mapping-NAME.json`.
+4. Claude gives you one more command, which saves `elastic-values.json`. It lists which values appear in fields such as the service name and the log level, with counts. It returns no log lines.
+5. Claude shows a numbered list of fields it does not understand. Answer the ones you know.
+
+The result is the "Logs" part of `skills/system/SKILL.md`: the index, the useful fields, and example searches. Claude also corrects the log filter in the file of each service. Try one of the examples before you give the files to Holmes.
+
+**Good to know**
+- Use an Elasticsearch user that can only **read** these indexes.
+- For a certificate error, add `--cacert PATH/ca.crt` to the command. Whoever manages the ECK cluster can give you the address, the user and this file. An address that ends in `.svc` works only inside OpenShift, so ask for one that works from your computer.
+- **You can't get the mapping?** Claude writes this part from the code only, and marks it as not checked.
+- Run it again when the log format or the Logstash pipeline changes.
+
+## Step 9: Build the map of all services
 
 The map shows which service talks to which, through Kafka topics, HTTP requests or shared databases, and how a failure spreads. Build it when at least two connected services are documented. Until all of them are, some connections will be missing.
 
@@ -381,7 +435,7 @@ You get:
 - `reports/system-map.md`: a diagram for people. GitLab shows it as a picture when you open the file there
 - `reports/system-map-report.md`: connections that could not be matched. A "possible mismatch" can be a real mistake, such as two different spellings of a topic
 
-## Step 9: Give the files to Holmes
+## Step 10: Give the files to Holmes
 
 `holmes-docs` is your working folder. Holmes doesn't read it. Holmes reads the `skills` folder of **your Holmes repo**, so you copy the finished files there:
 
@@ -398,7 +452,8 @@ You get:
 **Good to know**
 - **Copy again after every update.** Files you change in `holmes-docs` don't reach Holmes until you copy them.
 - **Make changes only in `holmes-docs`,** not in the Holmes repo. Otherwise the next copy overwrites them.
-- **Copy only what is inside `skills`.** The reports, drafts, `team-knowledge` and `system-diagram.json` stay in `holmes-docs`. The diagram's links can contain access tokens.
+- **Copy `skills/system` too,** and check that its `description` is filled in. Holmes ignores it otherwise.
+- **Copy only what is inside `skills`.** The reports, drafts, `team-knowledge` and all JSON files stay in `holmes-docs`. The original diagram can contain access tokens.
 - Every skill must be exactly `skills/NAME/SKILL.md`. Holmes ignores any other `.md` file, and also a skill that is one folder deeper, such as `skills/skills/orders/SKILL.md`.
 - Other skills that are already in the Holmes repo can stay there. Only a folder with the same name is replaced.
 
@@ -445,7 +500,7 @@ custom_skill_paths:
   - /YOUR-PATH/YOUR-HOLMES-REPO/skills
 ```
 
-## Step 10: Test Holmes
+## Step 11: Test Holmes
 
 1. **Does it find the files?** Ask Holmes: "Which skills do you have about SERVICE-NAME?"
 2. **Does it help?** Ask about a real past incident you know the answer to. Describe only the symptom, not the cause. For example: "Orders from this morning are missing in the database. Why, and what should we do?"
@@ -458,7 +513,7 @@ Did it miss something? Add that fact to `team-knowledge` and run `/initialize-ho
 
 **Remember:** Holmes gets facts from the files, and live data from its own connections. The files don't give it access to Kafka, Elastic or OpenShift. Those are set up in Holmes itself.
 
-## Step 11: Keep the files up to date
+## Step 12: Keep the files up to date
 
 | What happened | What to do |
 |---|---|
@@ -466,16 +521,22 @@ Did it miss something? Add that fact to `team-knowledge` and run `/initialize-ho
 | The team learned something, for example after an incident | write it in `team-knowledge`, then `/initialize-holmes update SERVICE-NAME` |
 | A new service was added | `/initialize-holmes service SERVICE-NAME`, then `/initialize-holmes map` |
 | A value in Consul changed | `python3 consul_values.py --update "skills/*/SKILL.md"`, then handle the lines marked `CHECK` |
+| The log format or the Logstash pipeline changed | get the new mapping (step 8), then `/initialize-holmes logs` |
 | A service uses a new Consul key | `/initialize-holmes update SERVICE-NAME` |
 | A topic, address or connection changed | `/initialize-holmes update` for the services involved, then `/initialize-holmes map` |
-| The system diagram changed | `/initialize-holmes diagram`, then `/initialize-holmes update` for the services involved, then `/initialize-holmes map` |
+| A service moved to another cluster or namespace | `/initialize-holmes update SERVICE-NAME` |
+| The system diagram changed | `/initialize-holmes diagram`, then `/initialize-holmes map` |
 | A service was removed | delete its folder in `holmes-docs/skills` and in the Holmes repo, and its line in `holmes-settings.md`, then `/initialize-holmes map` |
 
-**After each of these, check the changed files and copy their folders to the Holmes repo again (step 9).** Otherwise Holmes keeps using the old version.
+**After each of these, check the changed files and copy their folders to the Holmes repo again (step 10).** Otherwise Holmes keeps using the old version.
 
 After every incident, ask: "What would have helped Holmes find this faster?" Those answers are the most valuable ones.
 
 ---
+
+## Did you use an older version of this kit?
+
+Replace all the files, but **keep** your `skills`, `reports` and `team-knowledge` folders, `holmes-settings.md`, and your Confluence files. Then run `/initialize-holmes`. For each service from the old version it suggests `/initialize-holmes update SERVICE-NAME`, which removes the links and adds the cluster, namespace and deployment name.
 
 ## Problems and solutions
 
@@ -501,7 +562,10 @@ After every incident, ask: "What would have helped Holmes find this faster?" Tho
 | Consul: "Cannot reach Consul" | The other environments are still read, and old values are kept. Check the address and that your computer can reach it. For a certificate error, set `SSL_CERT_FILE` to your company's certificate file before you start Claude |
 | Consul: "not found" for a key | The message names the environment. If the key exists in the others, it may really be missing there, so tell the owner of the service |
 | Consul: "is not a full Consul address" | Correct the address in `holmes-settings.md`, and in the `SKILL.md` if it is there. It needs `http://` or `https://`, and usually a port |
-| A skill file has no links | Check that the service is in `team-knowledge/system-diagram.md` under the same name, then run `/initialize-holmes update SERVICE-NAME` |
+| A skill file still has links | It is from an older version of this kit. Run `/initialize-holmes update SERVICE-NAME` |
+| "Where it runs" says `not known` | Add the Helm or deployment project in `holmes-settings.md`, or write the cluster in its table of environments. Then run `/initialize-holmes update SERVICE-NAME` |
+| Holmes doesn't know the system file | Fill in the `description` at the top of `skills/system/SKILL.md`, then copy the folder again |
+| Holmes finds no logs, or searches the wrong field | Run `/initialize-holmes logs` with a new mapping |
 | A skill file has a mistake | Correct it in `team-knowledge`, then run `/initialize-holmes update SERVICE-NAME` |
 | Holmes doesn't know a skill, or uses an old version | Check that you copied its folder to the Holmes repo and that the change was merged. Then check the version (0.26.0 or newer), the path `skills/NAME/SKILL.md`, and the Holmes logs for messages about the skill repo |
 | Holmes can't download from GitLab because of a certificate | Your GitLab probably uses an internal certificate. Ask whoever runs Holmes to add it |
@@ -509,7 +573,7 @@ After every incident, ask: "What would have helped Holmes find this faster?" Tho
 
 ## Safety rules
 
-1. Claude only reads from GitLab, traceit, Confluence and Consul. Refuse any tool that changes something.
+1. Claude only reads from GitLab, traceit, Confluence, Elasticsearch and Consul. Refuse any tool that changes something.
 2. No passwords, tokens, keys or customer data in any file here. Holmes sends this text to an AI model.
 3. A person reviews every skill before Holmes uses it.
 4. Holmes gives advice. People decide and make the changes.

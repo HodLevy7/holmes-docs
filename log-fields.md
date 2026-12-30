@@ -4,13 +4,14 @@ Fill this in, then paste it into team-knowledge/system.md (the prompt reads that
 - Add a field only if someone would search by it or could misunderstand it. Skip timestamp, level and message.
 - Fields used by one service only go in team-knowledge/<service>.md.
 - No passwords, tokens or customer data.
+- Then run /initialize-holmes logs. It checks the field names against the index and writes the version for Holmes.
 Delete this comment when you are done.
 -->
 
 ## Log fields
 
 All services use the same log format, except: <service names, or "none">
-Elastic index: <index name>
+Elasticsearch index: <index name>
 
 | Field | Use it to | Good to know |
 |---|---|---|
@@ -31,8 +32,8 @@ Elastic index: <index name>
 
 ### Example searches
 
-- Kafka reading errors of one service: `ComponentName: "KafkaListener" AND <service field>: "<service>"`
-- One request across all services: `<correlation ID field>: "<id>"`
+- Kafka reading errors of one service: `ComponentName` is `KafkaListener` and `<service field>` is `<service>`
+- One request across all services: `<correlation ID field>` is `<id>`
 
 ### Easy to misread
 

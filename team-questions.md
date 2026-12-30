@@ -29,10 +29,10 @@ Holmes investigates production problems for us. An AI assistant will document wh
 7. Which systems, namespaces or data must Holmes never access or show?
 
 ### Logs, metrics and alerts
-8. ⭐ Which Elastic index or data view holds which services' logs? Which field identifies the service?
+8. ⭐ Which Elasticsearch index holds which services' logs? Which field identifies the service?
 9. ⭐ How do you follow one request across services? Is there a correlation ID, what is the field called, and which services don't pass it on?
 10. How long are logs and metrics kept?
-11. Which dashboards do you open first in an incident? (Names or links)
+11. Which dashboards do you open first in an incident? (Names)
 12. Which alerts are real, and which are noise that everyone ignores?
 13. Where are we blind: what can break without any alert?
 
