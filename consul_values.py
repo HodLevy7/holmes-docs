@@ -19,10 +19,12 @@ From keys, without the files. SETTING is the name of the setting that uses the k
     python3 consul_values.py --env prod-a https://CONSUL-A:8501 --key SETTING=PATH/TO/KEY
 
 Refresh the values in finished skills. No AI is needed for this:
-    python3 consul_values.py --update "skills/*/SKILL.md"
-It takes the environments and the keys from the tables under "## Values from Consul" in each
-file, gets the current values, and corrects the table and the places in the file that mention
-an old name or address. Add --dry-run to see the changes without saving them.
+    python3 consul_values.py --update "skills/**/*.md"
+It takes the keys from the table under "## Values from Consul" in each file (in system.md:
+"## Shared values"), and the environments with their addresses from system.md. It gets the
+current values, and corrects the table and the places in the file that mention an old name or
+address. Kafka brokers that are listed in system.md are shown by their name only.
+Add --dry-run to see the changes without saving them.
 
 If Consul needs a token, put it in the environment variable CONSUL_HTTP_TOKEN. If an
 environment needs its own token, use CONSUL_HTTP_TOKEN_NAME, for example
@@ -300,6 +302,10 @@ class Resolver:
                 self.follow(setting, node[reference], chain)
                 return
             children = [(n, v) for n, v in node.items() if n.lower() != "$type"]
+        elif isinstance(node, list) and chain and node and all(map(is_plain, node)):
+            # a simple list, such as Kafka brokers, is one value
+            self.final(setting, ", ".join(n if isinstance(n, str) else json.dumps(n) for n in node), chain)
+            return
         elif isinstance(node, list):
             children = list(enumerate(node))
         elif isinstance(node, str) and chain and node.strip()[:1] in ("{", "["):
@@ -333,6 +339,10 @@ class Resolver:
         self.values.append((setting, chain, text, self.map_key(setting, chain)))
 
 
+def is_plain(node):
+    return not isinstance(node, (dict, list)) and not (isinstance(node, str) and node.strip()[:1] in ("{", "["))
+
+
 def contains_reference(node):
     if isinstance(node, dict):
         return bool(field(node, REFERENCE_FIELD)) or any(map(contains_reference, node.values()))
@@ -341,11 +351,17 @@ def contains_reference(node):
 
 # -------------------------------------------------- updating a finished skill
 
-SECTION = "## Values from Consul"
+SECTION, SHARED_SECTION = "## Values from Consul", "## Shared values"
 FOR_HOLMES = ("Before you use a value, find out which environment the incident is in. Never use a value of "
               "another environment. If you cannot tell, ask, or show the values of each production environment.")
 NOT_READ, SECRET, NOT_USED = "(not read)", "(secret)", "(not used)"
 SPECIAL = ("", NOT_READ, SECRET, NOT_USED, "(empty)")
+SAME = "A value without a name in brackets is the same in all environments of its column."
+SEE_SYSTEM = ("The environments are in the `system` skill. Find out which one the incident is in, and never "
+              "use a value of another environment. " + SAME)
+SHARED_KAFKA = "shared Kafka `%s`"
+# One value in a cell that holds several: `value` (prod-a, prod-b)
+ONE_OF_SEVERAL = r"(`[^`]*`|shared Kafka `[^`]*`|\([a-z ]+\)) \(([^()]+)\)"
 
 
 def cells(line):
@@ -357,9 +373,37 @@ def cells(line):
 
 
 def code(text):
-    if text in SPECIAL:
+    if text in SPECIAL or is_shared_kafka(text):
         return text
     return "`%s`" % text.replace("|", "\\|")
+
+
+def is_shared_kafka(text):
+    return bool(re.fullmatch(SHARED_KAFKA % "[^`]*", text))
+
+
+def hosts(text):
+    return frozenset(host.lower() for host in re.split(r"[,;\s]+", text) if host)
+
+
+def read_cell(text, names):
+    """{environment: value} of one cell. Its column can hold several environments."""
+    if len(names) > 1 and re.fullmatch("%s(, %s)*" % (ONE_OF_SEVERAL, ONE_OF_SEVERAL), text):
+        found = {}
+        for value, where in re.findall(ONE_OF_SEVERAL, text):
+            for name in where.split(", "):
+                found[name.lower()] = value[1:-1] if value[0] == "`" else value
+        return {name: found.get(name, "") for name in names}
+    return {name: text for name in names}
+
+
+def write_cell(values, names):
+    groups = {}
+    for name in names:
+        groups.setdefault(values[name], []).append(name)
+    if len(groups) == 1:
+        return code(values[names[0]])
+    return ", ".join("%s (%s)" % (code(value) or NOT_READ, ", ".join(where)) for value, where in groups.items())
 
 
 def as_word(text):
@@ -378,37 +422,75 @@ class SkillFile:
         self.name = name
         self.newline = "\r\n" if "\r\n" in text else "\n"
         self.lines = text.replace("\r\n", "\n").split("\n")
-        self.start = next((i for i, line in enumerate(self.lines) if line.strip() == SECTION), None)
+        self.start = next((i for i, line in enumerate(self.lines)
+                           if line.strip() in (SECTION, SHARED_SECTION)), None)
+        self.end = self.start
         if self.start is not None:
             self.end = next((i for i in range(self.start + 1, len(self.lines))
                              if self.lines[i].startswith("## ")), len(self.lines))
-            self.read_tables(self.lines[self.start:self.end])
+        self.own_environments, self.environment_table, self.columns, self.raw_rows = {}, [], [], []
+        self.environments, self.rows = {}, []
+        self.read_tables()
 
-    def read_tables(self, section):
-        """Fills self.environments {name: (address, is production)} and self.rows
-        [(setting, key, {environment: value})]. A new environment gets an empty value."""
+    def read_tables(self):
+        """Reads the table of environments, anywhere in the file, and the table of keys."""
         tables = []
-        for before, line in zip([""] + section, section):
+        for number, line in enumerate(self.lines):
             if line.strip().startswith("|"):
-                if not before.strip().startswith("|"):
-                    tables.append([])
-                tables[-1].append(line)
-        self.environments, self.rows, self.environment_table = {}, [], []
-        for table in tables:
+                if not number or not self.lines[number - 1].strip().startswith("|"):
+                    tables.append((number, []))
+                tables[-1][1].append(line)
+        for number, table in tables:
+            inside = self.start is not None and self.start < number < self.end
             head = [name.lower() for name in cells(table[0])]
             rows = [cells(line) for line in table[2:]]
             rows = [row + [""] * (len(head) - len(row)) for row in rows]
-            if "environment" in head and "consul address" in head:
-                self.environment_table = table
+            if "environment" in head and "consul address" in head and not self.own_environments:
+                self.environment_table = table if inside else []
                 for row in rows:
                     kind = row[head.index("type")] if "type" in head else "production"
-                    self.environments[row[head.index("environment")]] = (
+                    self.own_environments[row[head.index("environment")]] = (
                         row[head.index("consul address")], "prod" in kind.lower())
-            elif head[:2] == ["setting", "consul key"]:
-                for row in rows:
-                    old = dict(zip(head[2:], row[2:]))
-                    self.rows.append((row[0], row[1], {
-                        name: old.get(name.lower(), "") for name in self.environments}))
+            elif inside and head[:2] == ["setting", "consul key"]:
+                self.columns = [[n.strip() for n in name.split(",")] for name in cells(table[0])[2:]]
+                self.raw_rows += rows
+
+    def use(self, system):
+        """Fills self.environments {name: (address, is production)} and self.rows
+        [(setting, key, {environment: value})]. A new environment gets an empty value."""
+        self.environments = dict(self.own_environments)
+        if system and system is not self:
+            shared = {name.lower(): (name, item) for name, item in system.own_environments.items()}
+            named = [name for column in self.columns for name in column if name]
+            if not named and not self.environments:
+                named = [name for name, (address, _) in system.own_environments.items() if "://" in address]
+            own = {name.lower() for name in self.environments}
+            for name in named:
+                if name.lower() in shared and name.lower() not in own:
+                    self.environments[shared[name.lower()][0]] = shared[name.lower()][1]
+                elif name.lower() not in own and not self.own_environments:
+                    self.environments[name] = ("", True)
+        for row in self.raw_rows:
+            old = {}
+            for column, text in zip(self.columns, row[2:]):
+                old.update(read_cell(text, [name.lower() for name in column]))
+            self.rows.append((row[0], row[1], {n: old.get(n.lower(), "") for n in self.environments}))
+
+    def shared_kafka(self):
+        """{environment: {hosts: name}} from the rows "Kafka NAME brokers"."""
+        found = {}
+        for setting, _, values in self.rows:
+            match = re.fullmatch(r"kafka (.+) brokers", setting, re.I)
+            for environment, value in values.items() if match else ():
+                if value not in SPECIAL:
+                    found.setdefault(environment.lower(), {})[hosts(value)] = match.group(1)
+        return found
+
+    def column_groups(self):
+        """Production environments share a column, and so do the others."""
+        groups = [[n for n, (_, production) in self.environments.items() if production == kind]
+                  for kind in (True, False)]
+        return [group for group in groups if group]
 
     def save(self):
         with open(self.name, "w", encoding="utf-8", newline="") as file:
@@ -445,7 +527,8 @@ def correct_text(skill, changes, rows):
     the old value, and all environments that used it changed to the same new value.
     """
     warnings = []
-    real = [c for c in changes if c[2] not in SPECIAL and c[3] not in SPECIAL and not is_number_like(c[2])]
+    real = [c for c in changes if c[2] not in SPECIAL and c[3] not in SPECIAL and not is_number_like(c[2])
+            and not is_shared_kafka(c[2]) and not is_shared_kafka(c[3])]
     in_use = {(setting, value) for setting, _, values in rows for value in values.values()}
     in_use_anywhere = {value for _, value in in_use}
     for number, line in enumerate(skill.lines):
@@ -474,6 +557,15 @@ def correct_text(skill, changes, rows):
                 warnings.append("line %d may still have the old value %s of %s in %s: %s"
                                 % (number + 1, old, setting, environment, line.strip()[:120]))
 
+    outside = [(number + 1, line) for number, line in enumerate(skill.lines)
+               if not skill.start <= number < skill.end]
+    for setting, environment, old, new in changes:
+        if old not in SPECIAL and (is_shared_kafka(old) or is_shared_kafka(new)):
+            places = [str(number) for number, line in outside if old in line]
+            if places:
+                warnings.append("%s is now %s in %s, but the text still has %s. Line %s"
+                                % (setting, new, environment, old, ", ".join(places)))
+
     # The script cannot judge what a new number means, or a value that was missing before
     for setting, environment, old, new in changes:
         if old == NOT_READ or (old and old not in SPECIAL and is_number_like(old)):
@@ -485,14 +577,39 @@ def correct_text(skill, changes, rows):
     return warnings
 
 
-def update_skill(skill, clients, dry_run):
+def join_lists(skill, clients):
+    """Older skills have one row for each item of a list, such as Brokers:0 and Brokers:1."""
+    rows, joined = [], {}
+    for setting, map_key, values in skill.rows:
+        item = re.fullmatch(r"(.+):(\d+)", setting)
+        end = item and re.search(r"[#:]%s$" % item.group(2), map_key)
+        root = (item.group(1), map_key[:end.start()]) if end else None
+        if root and root not in joined:
+            readable = [c for c in clients.values() if not c.down and not read_row(c, *root)[1]]
+            joined[root] = {name: [] for name in values} if readable else None
+            if readable:
+                rows.append((root[0], root[1], joined[root]))
+        if root and joined[root] is not None:
+            for name, value in values.items():
+                if value not in SPECIAL:
+                    joined[root][name].append(value)
+        else:
+            rows.append((setting, map_key, values))
+    skill.rows = [(setting, key, {n: ", ".join(v) if isinstance(v, list) else v for n, v in values.items()})
+                  for setting, key, values in rows]
+
+
+def update_skill(skill, clients, dry_run, shared_kafka=None):
     """Returns (changes, warnings). A change is (setting, environment, old value, new value)."""
+    join_lists(skill, clients)
     changes, warnings, unread, new_rows = [], [], {}, []
     for setting, map_key, values in skill.rows:
         new_values = {}
         for environment, old in values.items():
             new_values[environment] = old
-            if old == NOT_USED:
+            if old == NOT_USED or map_key.lower() in ("", "none"):
+                continue  # "none": a shared value that is not in Consul
+            if environment not in clients:
                 continue
             client = clients[environment]
             value, problem = read_row(client, setting, map_key)
@@ -503,7 +620,11 @@ def update_skill(skill, clients, dry_run):
                     kept = "" if old in ("", NOT_READ) else " The old value was kept."
                     warnings.append("%s in %s: %s.%s (Consul key: %s)"
                                     % (setting, environment, problem, kept, map_key))
-            elif value != old:
+                continue
+            known = (shared_kafka or {}).get(environment.lower(), {}).get(hosts(value))
+            if known:
+                value = SHARED_KAFKA % known
+            if value != old:
                 changes.append((setting, environment, old, value))
                 new_values[environment] = value
         new_rows.append((setting, map_key, new_values))
@@ -514,15 +635,25 @@ def update_skill(skill, clients, dry_run):
     warnings += correct_text(skill, changes, new_rows)
 
     today = datetime.date.today().isoformat()
-    names = list(skill.environments)
-    section = [SECTION, FOR_HOLMES, "", "Last change read on %s." % today]
+    groups = skill.column_groups()
+    title = skill.lines[skill.start].strip()
+    if title == SHARED_SECTION:
+        intro = "Used by several services. " + SAME
+    elif skill.environment_table:
+        intro = FOR_HOLMES + (" " + SAME if any(len(group) > 1 for group in groups) else "")
+    else:
+        intro = SEE_SYSTEM
+    section = [title, intro, "", "Last change read on %s." % today]
     for environment, settings in unread.items():
         what = "everything" if clients[environment].down else ", ".join(map(code, settings))
         section.append("Could not be read then in `%s`: %s." % (environment, what))
-    section += [""] + skill.environment_table + [""]
-    section += ["| Setting | Consul key | %s |" % " | ".join(names), "|---" * (len(names) + 2) + "|"]
-    section += ["| %s |" % " | ".join(map(code, [setting, key] + [values[n] for n in names]))
+    section += [""] + (skill.environment_table + [""] if skill.environment_table else [])
+    section += ["| Setting | Consul key | %s |" % " | ".join(", ".join(group) for group in groups),
+                "|---" * (len(groups) + 2) + "|"]
+    section += ["| %s |" % " | ".join([code(setting), key if key.lower() == "none" else code(key)]
+                                      + [write_cell(values, group) for group in groups])
                 for setting, key, values in new_rows] + [""]
+    skill.rows = new_rows
     without_date = lambda lines: [re.sub(r"read on \d{4}-\d\d-\d\d", "", line) for line in lines]
     old_section = skill.lines[skill.start:skill.end]
     if changes or without_date(old_section) != without_date(section):
@@ -537,41 +668,72 @@ def update_skill(skill, clients, dry_run):
     return changes, warnings
 
 
+def system_file(name):
+    """The system.md that belongs to a skill: in its own folder or in the one above."""
+    folder = os.path.dirname(os.path.abspath(name))
+    for place in (folder, os.path.dirname(folder)):
+        path = os.path.join(place, "system.md")
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 def update_files(patterns, dry_run):
-    names = sorted({name for p in patterns for name in (glob.glob(p) or [p])})
-    known, others, all_old, failed = {}, [], [], False
+    names = sorted({name for p in patterns for name in (glob.glob(p, recursive=True) or [p])})
+    skills = {}
+
+    def load(name):
+        path = os.path.realpath(name)
+        if path not in skills:
+            try:
+                skills[path] = SkillFile(name)
+            except OSError as error:
+                stop("Cannot open %s: %s" % (name, error.strerror))
+        return skills[path]
+
+    wanted, system_of = [], {}
     for name in names:
-        try:
-            skill = SkillFile(name)
-        except OSError as error:
-            stop("Cannot open %s: %s" % (name, error.strerror))
+        skill, path = load(name), system_file(name)
+        system_of[skill] = load(os.path.relpath(path)) if path else None
+        wanted.append(skill)
+    # The system files come first, because the others use their environments and Kafka names
+    systems = list(dict.fromkeys(system for system in system_of.values() if system))
+    known, all_old, failed = {}, [], False
+    for skill in systems + [skill for skill in wanted if skill not in systems]:
+        system = system_of.get(skill) or skill
+        skill.use(system)
         if skill.start is None:
-            others.append(skill)
             continue
-        missing = [n for n, (address, _) in skill.environments.items() if not address or "<" in address]
+        # An environment can be without Consul: then its address is "none" and its values stay as they are
+        missing = [n for n, (address, _) in skill.environments.items()
+                   if address.lower() != "none" and ("://" not in address or "<" in address)]
         if missing or not skill.environments:
-            print("%s\n  PROBLEM no Consul address %s. Add it to the table of environments"
-                  % (name, "for " + ", ".join(missing) if missing else "in the file"))
+            print("%s\n  PROBLEM no Consul address %s. Add it to the table of environments in %s"
+                  % (skill.name, "for " + ", ".join(missing) if missing else "in the file", system.name))
             failed = True
             continue
         clients = {}
         for environment, (address, _) in skill.environments.items():
-            if (environment, address) not in known:
-                known[environment, address] = Consul(environment, address)
-            clients[environment] = known[environment, address]
-        changes, warnings = update_skill(skill, clients, dry_run)
-        print("%s: %d of %d values changed" % (name, len(changes), len(skill.rows) * len(clients)))
+            if address.lower() != "none":
+                if (environment, address) not in known:
+                    known[environment, address] = Consul(environment, address)
+                clients[environment] = known[environment, address]
+        changes, warnings = update_skill(skill, clients, dry_run,
+                                         system.shared_kafka() if system is not skill else None)
+        print("%s: %d of %d values changed" % (skill.name, len(changes), len(skill.rows) * len(skill.environments)))
         for setting, environment, old, new in changes:
             print("  CHANGED %s in %s: %s -> %s" % (setting, environment, old or "(new)", new))
         for warning in warnings:
             print("  CHECK   " + warning)
         failed = failed or bool(warnings)
         for setting, environment, old, _ in changes:
-            if skill.environments[environment][1] and old not in SPECIAL and (setting, old) not in all_old:
-                all_old.append((setting, old))
-    for skill in others:
-        text = "\n".join(skill.lines)
-        for setting, old in all_old:
+            if skill.environments[environment][1] and old not in SPECIAL and not is_shared_kafka(old):
+                all_old.append((setting, old, skill))
+    for skill in [s for s in skills.values() if s in wanted]:
+        text = "\n".join(line for number, line in enumerate(skill.lines)
+                         if skill.start is None or not skill.start <= number < skill.end)
+        for setting, old in dict.fromkeys((setting, old) for setting, old, origin in all_old
+                                          if origin is not skill and (skill.start is None or origin in systems)):
             if len(old) > 3 and re.search(r"[.:/-]", old) and re.search(as_word(old), text):
                 print("%s\n  CHECK   still mentions the old value %s of %s. It needs its own update"
                       % (skill.name, old, setting))
@@ -647,7 +809,7 @@ def main():
                         help="read this key instead of the keys in the settings files; can be repeated")
     parser.add_argument("--only", metavar="WORD",
                         help="show only the settings and keys that contain this word, for example kafka")
-    parser.add_argument("--update", nargs="+", metavar="SKILL.md",
+    parser.add_argument("--update", nargs="+", metavar="FILE.md",
                         help="refresh the values in these finished skills")
     parser.add_argument("--dry-run", action="store_true", help="with --update: save nothing")
     args = parser.parse_args()

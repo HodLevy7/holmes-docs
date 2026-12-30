@@ -113,22 +113,26 @@ Then start Claude again. Before you do this, know that:
 - Use `settings.local.json`, not `settings.json`. `.gitignore` keeps it out of Git, but not out of a ZIP: delete it before you share the folder.
 - It works only inside Claude. For OpenCode, or when you run `consul_values.py` yourself, use the terminal command above.
 
-**Several environments:** a service usually has several `appsettings.ENV.json` files, for example two for production and one for load tests. Each has its own Consul, with different values in the same keys. Claude finds them and shows you a table with the name, type and Consul address of each one. Check it carefully, because your token is sent to these addresses. If only a host is written in `ConsulAddress`, Claude also asks for `http` or `https` and the port. You confirm once. Claude saves the table in `holmes-settings.md` and in each `SKILL.md`, and gives the addresses to the script.
+**Several environments:** a service usually has several `appsettings.ENV.json` files, for example two for production and one for load tests. Each has its own Consul, with different values in the same keys. Claude finds them and shows you a table with the name, type and Consul address of each one. Check it carefully, because your token is sent to these addresses. If only a host is written in `ConsulAddress`, Claude also asks for `http` or `https` and the port. You confirm once. Claude saves the table in `holmes-settings.md` and in `skills/system.md`, and gives the addresses to the script.
 
-The script reads all environments in one run, and the `SKILL.md` shows their values side by side:
+The script reads all environments in one run. The file of the service shows the production environments in one column, so a value that is the same in all of them appears only once:
 
-| Setting | Consul key | prod-a | prod-b | load |
-|---|---|---|---|---|
-| `Kafka:TopicName` | `Orders/Kafka#TopicName` | `orders.a` | `orders.b` | `load.orders` |
+| Setting | Consul key | prod-a, prod-b | load |
+|---|---|---|---|
+| `Payments:TimeoutSeconds` | `Orders/Payments#TimeoutSeconds` | `30` | `5` |
+| `Kafka:TopicName` | `Orders/Kafka#TopicName` | `orders.a` (prod-a), `orders.b` (prod-b) | `load.orders` |
+| `Kafka:Brokers` | `Orders/Kafka#Brokers` | shared Kafka `main` | shared Kafka `main` |
 
-Above it, a table says how to recognize each environment, so that Holmes uses the right column.
+How to recognize each environment is written once, in `skills/system.md`.
+
+**Shared Kafka brokers:** the clusters that all your services use are listed once in `skills/system.md`, each with a short name and its brokers in every environment. The first time, Claude asks you for them. In the services, the script writes only the name, such as shared Kafka `main`. If a service moves to another Kafka, you see it as a change.
 
 **What the script does:** when a value refers to another `ConsulKey`, it reads that key too, until it reaches the final value. It only reads. It hides values whose name or form looks like a password or token, but it can't recognise every secret, so the token should not have access to secrets.
 
-**The map of keys:** each `skills/SERVICE-NAME/SKILL.md` has a table with the settings, their Consul keys and their values. Claude chooses the keys, and the script fills in the values. When values change in Consul, refresh all the files without Claude:
+**The map of keys:** each `skills/services/SERVICE-NAME.md` has a table with the settings, their Consul keys and their values. Keys that several services use are in `skills/system.md`. Claude chooses the keys, and the script fills in the values. When values change in Consul, refresh all the files without Claude:
 
 ```bash
-python3 consul_values.py --update "skills/*/SKILL.md"
+python3 consul_values.py --update "skills/**/*.md"
 ```
 
 - `CHANGED`: the old and the new value. The script corrected the table, and also topic names and addresses in the rest of the file.
@@ -140,7 +144,7 @@ python3 consul_values.py --update "skills/*/SKILL.md"
 Include 2 and 5. Number 2 matters because orders above this limit are rejected.
 ```
 
-Claude adds them to the `SKILL.md` and remembers them in `team-knowledge/SERVICE-NAME.md`, so they stay after every update. To do it later, write the lines there yourself and run `/initialize-holmes update SERVICE-NAME`:
+Claude adds them to the file of the service and remembers them in `team-knowledge/SERVICE-NAME.md`, so they stay after every update. To do it later, write the lines there yourself and run `/initialize-holmes update SERVICE-NAME`:
 
 ```markdown
 ## Consul keys to include
@@ -228,8 +232,12 @@ holmes-docs/
   team-questions.md        questions for the team
   log-fields.md            template for explaining our log fields
   consul_values.py         reads values from Consul. Claude runs it
+  copy_to_holmes.py        copies the finished files to the Holmes repo. You run it
   team-knowledge/          the team's answers. You write here
-  skills/                  the files for Holmes: one folder per service, `system` and `system-map`. Claude writes here
+  skills/                  the files for Holmes. Claude writes here
+    services/              one file for each service, such as orders.md
+    system.md              what the services share
+    system-map.md          which service talks to which
   reports/                 reports for you to review. Holmes does not read them
   .claude/                 the /initialize-holmes command. Hidden on most computers, so copy the whole folder
   .opencode/               the same command and the permission rules for OpenCode. Also hidden. It uses .claude/ too
@@ -266,7 +274,7 @@ Our system diagram is in traceit. Claude takes only one thing from it: **which s
    ```
 
    Without a name, Claude asks for it. It remembers the name for next time and saves the original as `system-diagram.json`.
-3. Check the "Relationships" in `skills/system/SKILL.md`. Diagrams are often out of date, so remove what is no longer true.
+3. Check the "Relationships" in `skills/system.md`. Diagrams are often out of date, so remove what is no longer true.
 
 When the diagram changes in traceit, run `/initialize-holmes diagram` again. Claude shows you the differences before it changes your file, so your corrections are not lost.
 
@@ -275,23 +283,15 @@ When the diagram changes in traceit, run `/initialize-holmes diagram` again. Cla
 
 ### The system file
 
-`skills/system/SKILL.md` is the file for everything that is true for the **whole system**. We call it the system file. Its name must be `SKILL.md`, because Holmes loads no other file name.
+`skills/system.md` has everything that **several services share**, so that it isn't repeated in every service file. Holmes reads it together with the file of a service.
 
 | Part of the file | Where it comes from |
 |---|---|
-| name and description | **you write them** (see below) |
-| Environments and Shared facts | Claude adds to them each time it documents a service: shared infrastructure, shared libraries, naming rules |
+| Environments, Kafka brokers and authentication, Oracle, failures of shared libraries | Claude adds to them each time it documents a service |
 | Relationships | the traceit diagram |
 | Logs | first from the code, then checked against Elasticsearch in step 8 |
 
-**Fill in the name and description once.** Claude leaves them empty, because only your team can say what the system is. Open the file and complete the top, for example:
-
-```yaml
-name: SYSTEM-NAME
-description: "General facts about SYSTEM-NAME (WHAT IT DOES): environments, how to search the logs, shared infrastructure and which services are related. Read this first for any problem in SYSTEM-NAME."
-```
-
-**Holmes ignores this file until the description is filled in.** Claude reminds you after every run. Holmes decides by the description whether to read the file, so write in it what the file covers.
+Claude also writes the name and description at the top. The description tells Holmes when to read this file.
 
 ## Step 4 (optional): Use Confluence
 
@@ -345,10 +345,10 @@ If the deployment files don't show which **cluster** an environment runs in, Cla
 
 When it finishes, you have two new files:
 
-- `skills/SERVICE-NAME/SKILL.md`: for Holmes
+- `skills/services/SERVICE-NAME.md`: for Holmes
 - `reports/SERVICE-NAME-report.md`: for you
 
-Claude also adds what is true for more than one service to the system file, `skills/system/SKILL.md`. Something it saw in only one service, but that may be shared, waits in the report under "Maybe shared" until another service has it too.
+What the services share goes in the system file, `skills/system.md`, and the file of the service only refers to it. Something that Claude saw in only one service, but that may be shared, stays there and is listed in the report under "Maybe shared". When another service has it too, Claude moves it to the system file.
 
 Check them (step 6). For the next service, type `/clear` and then `/initialize-holmes service` with its name. Start with the services that matter most in incidents.
 
@@ -360,10 +360,11 @@ Holmes will trust this file, so a person who knows the service should read it. C
 2. **Where it runs.** Are the cluster, namespace and deployment name right for every environment? Holmes looks for the pods there. They come from the Helm and configuration files.
 3. **Interfaces table.** Are all Kafka topics, HTTP calls and databases there, with the names used in production?
 4. **Known failure modes.** Do they match what really happens? Pay attention to the ones marked `(inferred)`: Claude could not prove those.
-5. **Values from Consul**, if the file has this table. Is every environment there, with the right type, address and way to recognize it? Are the important settings there? If one is missing, tell Claude to include it (see "Consul" at the start).
+5. **Values from Consul**, if the file has this table. Are the important settings there? The environments are in `skills/system.md`: check their type, address and how to recognize them. If one is missing, tell Claude to include it (see "Consul" at the start).
 6. **No secrets and no links.** There must be no passwords, tokens or keys, and no links to web pages, because Holmes can't open them.
-7. **What was added to the system file.** The report lists it.
-8. **The report.** Read "Open questions" and "Conflicts".
+7. **The description** at the top. Holmes chooses a file by this line. It must be one line of at most 200 characters, without `:` and without quotes.
+8. **What was added to the system file.** The report lists it.
+9. **The report.** Read "Open questions" and "Conflicts".
 
 **Found a mistake?** Don't fix only the skill file. Write the correct fact in `team-knowledge/SERVICE-NAME.md` and run `/initialize-holmes update SERVICE-NAME`, so the correction also survives the next update.
 
@@ -413,7 +414,7 @@ Holmes reads the logs directly from Elasticsearch. To search well, it must know 
 4. Claude gives you one more command, which saves `elastic-values.json`. It lists which values appear in fields such as the service name and the log level, with counts. It returns no log lines.
 5. Claude shows a numbered list of fields it does not understand. Answer the ones you know.
 
-The result is the "Logs" part of `skills/system/SKILL.md`: the index, the useful fields, and example searches. Claude also corrects the log filter in the file of each service. Try one of the examples before you give the files to Holmes.
+The result is the "Logs" part of `skills/system.md`: the index, the useful fields, and example searches. Claude also corrects the log filter in the file of each service. Try one of the examples before you give the files to Holmes.
 
 **Good to know**
 - Use an Elasticsearch user that can only **read** these indexes.
@@ -431,7 +432,7 @@ The map shows which service talks to which, through Kafka topics, HTTP requests 
 
 You get:
 
-- `skills/system-map/SKILL.md`: the map for Holmes
+- `skills/system-map.md`: the map for Holmes
 - `reports/system-map.md`: a diagram for people. GitLab shows it as a picture when you open the file there
 - `reports/system-map-report.md`: connections that could not be matched. A "possible mismatch" can be a real mistake, such as two different spellings of a topic
 
@@ -440,22 +441,30 @@ You get:
 `holmes-docs` is your working folder. Holmes doesn't read it. Holmes reads the `skills` folder of **your Holmes repo**, so you copy the finished files there:
 
 1. Check the new files in `holmes-docs/skills/` (step 6).
-2. Copy the **folders inside** `holmes-docs/skills/` into the `skills` folder of your Holmes repo. Copy the whole folder of each service, not only the file, and `system-map` too if you built it:
+2. In the `holmes-docs` folder, run this in your terminal. `YOUR-HOLMES-REPO` is the folder of the Holmes repo on your computer:
 
-   ```text
-   holmes-docs/skills/orders/SKILL.md      →   YOUR-HOLMES-REPO/skills/orders/SKILL.md
-   holmes-docs/skills/system-map/SKILL.md  →   YOUR-HOLMES-REPO/skills/system-map/SKILL.md
+   ```bash
+   python3 copy_to_holmes.py YOUR-HOLMES-REPO
    ```
 
+   Add `--dry-run` at the end to only see what it would do.
 3. In the Holmes repo, commit and push, or open a merge request so someone reviews what Holmes learns.
 
+**Why a script?** Holmes loads only files that are called `SKILL.md`, each in its own folder, and ignores all others without a message to you. The script copies each file to the name Holmes needs:
+
+```text
+holmes-docs/skills/services/orders.md  →  YOUR-HOLMES-REPO/skills/orders/SKILL.md
+holmes-docs/skills/system.md           →  YOUR-HOLMES-REPO/skills/system/SKILL.md
+holmes-docs/skills/system-map.md       →  YOUR-HOLMES-REPO/skills/system-map/SKILL.md
+```
+
+It also checks the name and description of each file, and says `NOT COPIED` with the reason if Holmes could not load it.
+
 **Good to know**
-- **Copy again after every update.** Files you change in `holmes-docs` don't reach Holmes until you copy them.
+- **Run it again after every update.** Files you change in `holmes-docs` don't reach Holmes until you copy them.
 - **Make changes only in `holmes-docs`,** not in the Holmes repo. Otherwise the next copy overwrites them.
-- **Copy `skills/system` too,** and check that its `description` is filled in. Holmes ignores it otherwise.
-- **Copy only what is inside `skills`.** The reports, drafts, `team-knowledge` and all JSON files stay in `holmes-docs`. The original diagram can contain access tokens.
-- Every skill must be exactly `skills/NAME/SKILL.md`. Holmes ignores any other `.md` file, and also a skill that is one folder deeper, such as `skills/skills/orders/SKILL.md`.
-- Other skills that are already in the Holmes repo can stay there. Only a folder with the same name is replaced.
+- The script copies only the files in `skills`. The reports, drafts, `team-knowledge` and all JSON files stay in `holmes-docs`. The original diagram can contain access tokens.
+- It never deletes anything. Other skills in the Holmes repo stay as they are. Only a skill with the same name is replaced.
 
 ### Only if Holmes doesn't read your Holmes repo yet
 
@@ -520,15 +529,16 @@ Did it miss something? Add that fact to `team-knowledge` and run `/initialize-ho
 | A service's code or settings changed | `/initialize-holmes update SERVICE-NAME` |
 | The team learned something, for example after an incident | write it in `team-knowledge`, then `/initialize-holmes update SERVICE-NAME` |
 | A new service was added | `/initialize-holmes service SERVICE-NAME`, then `/initialize-holmes map` |
-| A value in Consul changed | `python3 consul_values.py --update "skills/*/SKILL.md"`, then handle the lines marked `CHECK` |
+| A value in Consul changed | `python3 consul_values.py --update "skills/**/*.md"`, then handle the lines marked `CHECK` |
 | The log format or the Logstash pipeline changed | get the new mapping (step 8), then `/initialize-holmes logs` |
 | A service uses a new Consul key | `/initialize-holmes update SERVICE-NAME` |
+| A shared Kafka got other brokers | in Consul: the same command. Otherwise correct them in `skills/system.md` |
 | A topic, address or connection changed | `/initialize-holmes update` for the services involved, then `/initialize-holmes map` |
 | A service moved to another cluster or namespace | `/initialize-holmes update SERVICE-NAME` |
 | The system diagram changed | `/initialize-holmes diagram`, then `/initialize-holmes map` |
-| A service was removed | delete its folder in `holmes-docs/skills` and in the Holmes repo, and its line in `holmes-settings.md`, then `/initialize-holmes map` |
+| A service was removed | delete its file in `holmes-docs/skills/services`, its folder in the Holmes repo, and its line in `holmes-settings.md`, then `/initialize-holmes map` |
 
-**After each of these, check the changed files and copy their folders to the Holmes repo again (step 10).** Otherwise Holmes keeps using the old version.
+**After each of these, check the changed files and run `copy_to_holmes.py` again (step 10).** Otherwise Holmes keeps using the old version.
 
 After every incident, ask: "What would have helped Holmes find this faster?" Those answers are the most valuable ones.
 
@@ -536,7 +546,13 @@ After every incident, ask: "What would have helped Holmes find this faster?" Tho
 
 ## Did you use an older version of this kit?
 
-Replace all the files, but **keep** your `skills`, `reports` and `team-knowledge` folders, `holmes-settings.md`, and your Confluence files. Then run `/initialize-holmes`. For each service from the old version it suggests `/initialize-holmes update SERVICE-NAME`, which removes the links and adds the cluster, namespace and deployment name.
+Replace all the files, but **keep** your `skills`, `reports` and `team-knowledge` folders, `holmes-settings.md`, and your Confluence files. Then run `/initialize-holmes`. Claude moves the files to the new layout, such as `skills/orders/SKILL.md` to `skills/services/orders.md`. Then it suggests `/initialize-holmes update SERVICE-NAME` for each service from the old version. This:
+
+- removes the links, and adds the cluster, namespace and deployment name
+- moves what the services share to `skills/system.md`
+- shortens the description
+
+In the Holmes repo nothing moves: `copy_to_holmes.py` replaces the old files there.
 
 ## Problems and solutions
 
@@ -561,13 +577,15 @@ Replace all the files, but **keep** your `skills`, `reports` and `team-knowledge
 | Consul: "no permission" or "CONSUL_HTTP_TOKEN is not set" | Close Claude, enter the token (see "Consul" at the start of this guide), and start Claude from the same terminal |
 | Consul: "Cannot reach Consul" | The other environments are still read, and old values are kept. Check the address and that your computer can reach it. For a certificate error, set `SSL_CERT_FILE` to your company's certificate file before you start Claude |
 | Consul: "not found" for a key | The message names the environment. If the key exists in the others, it may really be missing there, so tell the owner of the service |
-| Consul: "is not a full Consul address" | Correct the address in `holmes-settings.md`, and in the `SKILL.md` if it is there. It needs `http://` or `https://`, and usually a port |
+| Consul: "is not a full Consul address" | Correct the address in `holmes-settings.md`, and in the Environments table of `skills/system.md`. It needs `http://` or `https://`, and usually a port |
 | A skill file still has links | It is from an older version of this kit. Run `/initialize-holmes update SERVICE-NAME` |
 | "Where it runs" says `not known` | Add the Helm or deployment project in `holmes-settings.md`, or write the cluster in its table of environments. Then run `/initialize-holmes update SERVICE-NAME` |
-| Holmes doesn't know the system file | Fill in the `description` at the top of `skills/system/SKILL.md`, then copy the folder again |
+| Consul: "no Consul address for ..." | Add the environment to the Environments table in `skills/system.md` |
+| `copy_to_holmes.py` says NOT COPIED | The line below it says what to correct in that file. Correct it, or ask Claude to, and run the script again |
+| Holmes ignores a file in the Holmes repo | It must be called `SKILL.md`, in its own folder. Use `copy_to_holmes.py` instead of copying by hand |
 | Holmes finds no logs, or searches the wrong field | Run `/initialize-holmes logs` with a new mapping |
 | A skill file has a mistake | Correct it in `team-knowledge`, then run `/initialize-holmes update SERVICE-NAME` |
-| Holmes doesn't know a skill, or uses an old version | Check that you copied its folder to the Holmes repo and that the change was merged. Then check the version (0.26.0 or newer), the path `skills/NAME/SKILL.md`, and the Holmes logs for messages about the skill repo |
+| Holmes doesn't know a skill, or uses an old version | Check that you ran `copy_to_holmes.py` and that the change was merged. Then check the version (0.26.0 or newer), the path `skills/NAME/SKILL.md`, and the Holmes logs for messages about the skill repo |
 | Holmes can't download from GitLab because of a certificate | Your GitLab probably uses an internal certificate. Ask whoever runs Holmes to add it |
 | Holmes fails with "context length" or "maximum tokens" | Ask whoever runs the model for its context size, and set `OVERRIDE_MAX_CONTENT_SIZE` in Holmes to that number |
 

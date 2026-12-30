@@ -22,12 +22,16 @@ Run one task for the user, asking only for what you cannot find yourself. They m
 
 Read these if they exist:
 - `holmes-settings.md`: saved answers (format below)
-- `skills/*/SKILL.md`: finished services, with their `source_commit`. `system` is the system file, and `system-map` and `system-map-*` are the map. These are not services
+- `skills/services/*.md`: finished services, one file for each, with their `source_commit`
+- `skills/system.md`: the system file, with what the services share. `skills/system-map.md` and `skills/system-map-*.md`: the map
+- `skills/*/SKILL.md`: files from an older version of this kit, see "Old layout" below
 - `team-knowledge/`: the team's answers. `system-diagram.md` there comes from an old version of this kit, see part A of `system-file.md`
 - `system-diagram.json`: the system diagram as last fetched from the `traceit` MCP
 - `elastic-mapping*.json` and `elastic-values.json`: the fields of the log index
 - `confluence-pages.md` and `confluence-drafts/`: the approved Confluence pages, and drafts that wait for a check
 - your own tools: whether the `traceit` and Atlassian MCPs, and an Elasticsearch MCP, are connected
+
+**Old layout.** If there are files such as `skills/orders/SKILL.md`, tell the user in one line that they move to the new layout, and move them before anything else, without changing the service files: `skills/orders/SKILL.md` → `skills/services/orders.md`, `skills/system/SKILL.md` → `skills/system.md`, `skills/system-map/SKILL.md` → `skills/system-map.md`. In `system.md`, also remove the comment lines at the top, and write its `name` and `description` as in `system-file.md`. Then remove the empty folders. If the new file already exists, do not overwrite it: show both to the user and ask.
 
 ## 2. Choose the task
 
@@ -37,19 +41,19 @@ Read these if they exist:
 | `update <name>` | update a service that is already documented |
 | `logs` | describe the log index, so that Holmes can search it |
 | `map` | build the map of all services |
-| `diagram [exact name or JSON file]` | take the relationships between services from the `traceit` MCP and put them in `skills/system/SKILL.md` |
+| `diagram [exact name or JSON file]` | take the relationships between services from the `traceit` MCP and put them in `skills/system.md` |
 | `confluence [service or system]` | find useful Confluence pages, or write a draft from them |
 | `status` | show the status, and do nothing else |
 | `help` | show the Commands section of `commands.md` as it is, and do nothing else |
 | nothing, or something else | show the status in a few lines, suggest the next step, and ask whether to start it. When the user agrees, run it right away in this conversation |
 
-The status lists the documented services with their dates, the services in the settings that are not documented yet, whether the relationships, the checked logs, team answers and map exist, whether the `name` and `description` of the system file are still empty, which Confluence drafts wait for a check, and which services have no Confluence pages.
+The status lists the documented services with their dates, the services in the settings that are not documented yet, whether the relationships, the checked logs, team answers and map exist, which Confluence drafts wait for a check, and which services have no Confluence pages.
 
 Suggest the first of these that applies:
 1. the system file has no Relationships, and `traceit` is connected or `system-diagram.json` exists → `diagram`
 2. Atlassian is connected and `confluence-pages.md` is missing → `confluence`. If the user does not want it, continue with the next line
 3. no service is documented → `service`, with one the user knows well
-4. a service skill is from an older version of this kit: it has a Links section, or no "Where it runs" → `update` with that service
+4. a service skill is from an older version of this kit: it has a Links section, no "Where it runs", its own table of environments although `skills/system.md` has the same addresses, or a `description` with quotes or `:` → `update` with that service
 5. services in the settings are not documented → `service` with the next one
 6. at least one service is documented, and the system file has no Logs section with a "Checked" line → `logs`. If the user does not want it, continue with the next line
 7. at least two services are documented, and the map is missing or older than a service → `map`. Compare `last_updated`; when the dates are equal, compare when the files were last modified
@@ -131,7 +135,7 @@ For `service`, `update` and `map`, read `holmes-doc-prompt.md` completely and ca
 
 Read a GitLab project through the GitLab MCP, and a local folder directly.
 
-For `service` and `update`, also read the Rules and part B of `system-file.md` in the folder of this command: every service adds what it shows about the whole system to `skills/system/SKILL.md`.
+For `service` and `update`, also read the Rules and part B of `system-file.md` in the folder of this command: what the services share goes in `skills/system.md`, and the service file refers to it.
 
 For `diagram`, read `system-file.md` in the folder of this command and follow its Rules and part A. For `logs`, follow its Rules and part C. The table above does not apply to them.
 
@@ -149,5 +153,5 @@ Tell the user:
 1. which files you wrote
 2. what a person must check now. For a service: the Safety section first, then Where it runs and Interfaces, what was added to the system file, conflicts with the diagram, risks, then the open questions in the report. For the relationships: remove what is outdated. For the logs: the meaning of each field, and try one of the example searches. If the JSON contains a password or token, also say that `system-diagram.json` and the exported file still contain it, so they must not be shared or put in GitLab, and that the token should be replaced
 3. after `service` and `update`, if you left out Consul settings: a numbered list of them, each with its value in production (or `(secret)`) and a few words on what it is. For more than 15, group them and point to the report. Ask: "Is any of these important in an incident? Tell me the numbers, and why if you know, before you type `/clear`."
-4. the note "To fill in" from `system-file.md`, as long as the `description` of the system file is empty
+4. when the user is done checking: `python3 copy_to_holmes.py YOUR-HOLMES-REPO` copies the files to the Holmes repo
 5. the exact next command, for example `/clear` and then `/initialize-holmes service payments`. Always suggest `/clear` first, so services do not get mixed up

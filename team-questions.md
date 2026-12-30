@@ -37,18 +37,19 @@ Holmes investigates production problems for us. An AI assistant will document wh
 13. Where are we blind: what can break without any alert?
 
 ### Shared infrastructure
-14. ⭐ What is shared between services (Kafka, Redis, databases, gateway), and what breaks together when each one fails?
-15. What are normal values for the shared parts? (Typical Kafka lag, Redis memory, database connections)
-16. Who owns each shared part, and what are we allowed to change ourselves?
-17. Which quotas, network policies or certificates have caused trouble before? When do certificates expire, and who renews them?
+14. ⭐ Which Kafka clusters are shared by the services? Give each a short name, with its brokers in every environment.
+15. ⭐ What else is shared between services (Kafka, Redis, databases, gateway), and what breaks together when each one fails?
+16. What are normal values for the shared parts? (Typical Kafka lag, Redis memory, database connections)
+17. Who owns each shared part, and what are we allowed to change ourselves?
+18. Which quotas, network policies or certificates have caused trouble before? When do certificates expire, and who renews them?
 
 ### Changes and deployments
-18. ⭐ How does a change reach production, and how do you see what was deployed in the last 24 hours?
-19. What can change in production **without** a deployment? (Feature flags, config, database scripts, manual edits)
-20. How do you roll back? When is a rollback dangerous?
+19. ⭐ How does a change reach production, and how do you see what was deployed in the last 24 hours?
+20. What can change in production **without** a deployment? (Feature flags, config, database scripts, manual edits)
+21. How do you roll back? When is a rollback dangerous?
 
 ### Incidents
-21. ⭐ What were the last 5-10 serious incidents?
+22. ⭐ What were the last 5-10 serious incidents?
 
 | When | What users saw | Real cause | What misled you | How it was fixed |
 |---|---|---|---|---|
@@ -56,17 +57,17 @@ Holmes investigates production problems for us. An AI assistant will document wh
 | | | | | |
 | | | | | |
 
-22. ⭐ When something is wrong and you don't know where, what are the first 3-5 things you check?
-23. Which problems keep coming back?
-24. What does the most experienced person know that isn't written anywhere?
+23. ⭐ When something is wrong and you don't know where, what are the first 3-5 things you check?
+24. Which problems keep coming back?
+25. What does the most experienced person know that isn't written anywhere?
 
 ### Rhythm and escalation
-25. When is load highest, and which scheduled jobs or maintenance windows affect the system?
-26. ⭐ Who is contacted for what, in what order, and when is it urgent enough to wake someone?
-27. Which actions need approval before anyone does them in production?
+26. When is load highest, and which scheduled jobs or maintenance windows affect the system?
+27. ⭐ Who is contacted for what, in what order, and when is it urgent enough to wake someone?
+28. Which actions need approval before anyone does them in production?
 
 ### Existing documentation
-28. Which Confluence pages are still correct, and which are outdated and should be ignored?
+29. Which Confluence pages are still correct, and which are outdated and should be ignored?
 
 ---
 

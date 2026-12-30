@@ -11,6 +11,7 @@ It can use the code in GitLab, the relationships in the traceit diagram, the fie
 
 - [commands.md](commands.md): all commands on one page
 - [how-to-run.md](how-to-run.md): the full guide
+- [copy_to_holmes.py](copy_to_holmes.py): copies the finished files to your Holmes repo, with the file names Holmes needs
 - [consul_values.py](consul_values.py): reads the Consul values a service uses, and follows references between keys
 
 **Keep your results private.** The files it creates describe your internal systems, so do not push them to a public repo.

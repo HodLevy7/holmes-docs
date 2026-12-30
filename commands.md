@@ -21,7 +21,8 @@
 | update a service after a change | `/initialize-holmes update SERVICE-NAME` |
 | describe the log index for Holmes | `/initialize-holmes logs` |
 | build the map of all services | `/initialize-holmes map` |
-| refresh the Consul values, without AI | in the terminal, not in Claude: `python3 consul_values.py --update "skills/*/SKILL.md"` |
+| refresh the Consul values, without AI | in the terminal, not in Claude: `python3 consul_values.py --update "skills/**/*.md"` |
+| copy the finished files to the Holmes repo | in the terminal: `python3 copy_to_holmes.py YOUR-HOLMES-REPO` |
 | include a Consul key that was left out | in the chat, after a service is documented: `include 2 and 5` |
 | see what is done and what is missing | `/initialize-holmes status` |
 | see this list | `/initialize-holmes help` |
@@ -36,9 +37,8 @@ Replace the words in CAPITAL LETTERS:
 3. for each service: `confluence SERVICE-NAME`, check the draft, then `service SERVICE-NAME`
 4. `logs`, when the services are done
 5. `map`
-6. fill in the `name` and `description` at the top of `skills/system/SKILL.md`, once. Holmes ignores this file without a description
-7. copy the folders inside `skills` to the `skills` folder of your Holmes repo (step 10 in `how-to-run.md`)
-8. `update`, whenever something changes, then copy again
+6. check the files, then run `copy_to_holmes.py` (step 10 in `how-to-run.md`)
+7. `update`, whenever something changes, then copy again
 
 ## Remember
 - Before each new command, type `/clear` in Claude, or `/new` in OpenCode.
